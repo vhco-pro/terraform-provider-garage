@@ -2,6 +2,7 @@ package provider
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -25,6 +26,8 @@ var (
 )
 
 const layoutMaxRetries = 3
+
+var errLayoutReplication = errors.New("the proposed layout is smaller than the replication factor")
 
 type LayoutNodeResource struct {
 	client *garage.GarageClient
@@ -216,7 +219,7 @@ func (r *LayoutNodeResource) Delete(ctx context.Context, req resource.DeleteRequ
 		// If Garage rejects the removal because it would violate the replication
 		// factor (e.g., removing the last node), revert the staged change and
 		// let Terraform remove the resource from state with a warning.
-		if strings.Contains(err.Error(), "smaller than the replication factor") {
+		if errors.Is(err, errLayoutReplication) {
 			// Revert any staged layout change
 			_, _ = r.client.Inner().RevertClusterLayoutWithResponse(ctx)
 			resp.Diagnostics.AddWarning(
@@ -283,8 +286,10 @@ func (r *LayoutNodeResource) stageAndApply(ctx context.Context, nodeID, zone str
 		}
 
 		if applyResp.JSON200 == nil {
-			return 0, fmt.Errorf("applying layout: unexpected status %s, body: %s",
-				applyResp.Status(), string(applyResp.Body))
+			if strings.Contains(string(applyResp.Body), "smaller than the replication factor") {
+				return 0, fmt.Errorf("applying layout: HTTP status %d: %w", applyResp.StatusCode(), errLayoutReplication)
+			}
+			return 0, fmt.Errorf("applying layout: unexpected HTTP status %d", applyResp.StatusCode())
 		}
 
 		return applyResp.JSON200.Layout.Version, nil
