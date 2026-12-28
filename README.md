@@ -27,6 +27,7 @@ The endpoint and token can also be set via `GARAGE_ENDPOINT` and `GARAGE_TOKEN` 
 |---|---|
 | `garage_bucket` | S3 bucket |
 | `garage_key` | API access key |
+| `garage_key_write_only` | Predefined access key from Vault or other write-only inputs |
 | `garage_bucket_alias` | Global or local bucket alias |
 | `garage_bucket_permission` | Key-to-bucket permission grant |
 | `garage_layout_node` | Cluster layout node assignment |
