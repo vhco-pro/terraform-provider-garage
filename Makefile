@@ -15,6 +15,10 @@ testacc:
 test-migration:
 	python3 testdata/check_migration.py
 
+# Set GARAGE_BIN to a native Garage 2.0.0 or 2.6.0 executable.
+test-upgrade: build
+	python3 -B testdata/check_release_upgrade.py ./terraform-provider-garage
+
 testfilter:
 	TF_ACC=1 go test ./... -v -count=1 -run=$(FILTER)
 
@@ -31,4 +35,4 @@ docs:
 docs-validate:
 	tfplugindocs validate --provider-name garage
 
-.PHONY: build generate test testacc test-migration testfilter lint fmt docs docs-validate
+.PHONY: build generate test testacc test-migration test-upgrade testfilter lint fmt docs docs-validate
