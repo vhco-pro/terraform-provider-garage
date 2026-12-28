@@ -4,11 +4,17 @@ page_title: "garage_bucket Resource - garage"
 subcategory: ""
 description: |-
   Manages a Garage S3 bucket.
+  Garage evaluates browser CORS preflights against the global bucket alias. Garage 2.6.0 does not apply the global policy when the request uses a key-local alias.
+  If a CORS update cannot be confirmed after creating a bucket, use the bucket ID in the diagnostic to inspect its live settings. If Terraform did not keep that ID in state, import the existing bucket before applying again. If Terraform kept the ID but proposes a replacement, verify that the bucket is healthy before removing its tainted status. Re-run the plan and inspect the proposed changes.
 ---
 
 # garage_bucket (Resource)
 
 Manages a Garage S3 bucket.
+
+Garage evaluates browser CORS preflights against the global bucket alias. Garage 2.6.0 does not apply the global policy when the request uses a key-local alias.
+
+If a CORS update cannot be confirmed after creating a bucket, use the bucket ID in the diagnostic to inspect its live settings. If Terraform did not keep that ID in state, import the existing bucket before applying again. If Terraform kept the ID but proposes a replacement, verify that the bucket is healthy before removing its tainted status. Re-run the plan and inspect the proposed changes.
 
 ## Example Usage
 
@@ -18,8 +24,22 @@ resource "garage_bucket" "website" {
   website_access = true
   index_document = "index.html"
   error_document = "error.html"
-  max_size       = 5368709120  # 5 GiB
+  max_size       = 5368709120 # 5 GiB
   max_objects    = 100000
+}
+
+# Use the global alias when making cross-origin S3 requests.
+# CORS management requires Garage 2.6.0 or a compatible later 2.x release
+# and a token that can read GetClusterStatus.
+resource "garage_bucket" "browser_assets" {
+  global_alias = "my-browser-assets"
+  cors_rules = [
+    {
+      allowed_origins = ["https://app.example.com"]
+      allowed_methods = ["GET", "HEAD"]
+      expose_headers  = ["ETag"]
+    }
+  ]
 }
 ```
 
@@ -32,6 +52,7 @@ resource "garage_bucket" "website" {
 
 ### Optional
 
+- `cors_rules` (Attributes List) Ordered CORS rules on the global bucket alias. Omit to keep the live policy unmanaged, or set an empty list to clear it. Managing rules requires Garage 2.6.0 or a compatible later 2.x release and permission to read GetClusterStatus. (see [below for nested schema](#nestedatt--cors_rules))
 - `error_document` (String) Error document for website access.
 - `index_document` (String) Index document for website access.
 - `max_objects` (Number) Maximum number of objects in the bucket. Null means unlimited.
@@ -48,6 +69,21 @@ resource "garage_bucket" "website" {
 - `unfinished_multipart_upload_parts` (Number) Number of parts in unfinished multipart uploads.
 - `unfinished_multipart_uploads` (Number) Number of unfinished multipart uploads.
 - `unfinished_uploads` (Number) Number of unfinished uploads.
+
+<a id="nestedatt--cors_rules"></a>
+### Nested Schema for `cors_rules`
+
+Required:
+
+- `allowed_methods` (List of String) Allowed HTTP request methods.
+- `allowed_origins` (List of String) Allowed browser origins or origin patterns.
+
+Optional:
+
+- `allowed_headers` (List of String) Request headers allowed by this rule.
+- `expose_headers` (List of String) Response headers exposed to the browser.
+- `id` (String) Optional Garage CORS rule identifier.
+- `max_age_seconds` (Number) Maximum age stored in the Garage policy. Garage 2.6.0 does not emit a preflight max-age header.
 
 ## Import
 

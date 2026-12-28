@@ -3,8 +3,14 @@ package provider
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strconv"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -37,6 +43,7 @@ type BucketResourceModel struct {
 	ErrorDocument                  types.String `tfsdk:"error_document"`
 	MaxSize                        types.Int64  `tfsdk:"max_size"`
 	MaxObjects                     types.Int64  `tfsdk:"max_objects"`
+	CorsRules                      types.List   `tfsdk:"cors_rules"`
 	Objects                        types.Int64  `tfsdk:"objects"`
 	Bytes                          types.Int64  `tfsdk:"bytes"`
 	UnfinishedUploads              types.Int64  `tfsdk:"unfinished_uploads"`
@@ -70,7 +77,9 @@ func (r *BucketResource) Metadata(_ context.Context, req resource.MetadataReques
 
 func (r *BucketResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: "Manages a Garage S3 bucket.",
+		Description: "Manages a Garage S3 bucket.\n\n" +
+			"Garage evaluates browser CORS preflights against the global bucket alias. Garage 2.6.0 does not apply the global policy when the request uses a key-local alias.\n\n" +
+			"If a CORS update cannot be confirmed after creating a bucket, use the bucket ID in the diagnostic to inspect its live settings. If Terraform did not keep that ID in state, import the existing bucket before applying again. If Terraform kept the ID but proposes a replacement, verify that the bucket is healthy before removing its tainted status. Re-run the plan and inspect the proposed changes.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Description: "Bucket identifier.",
@@ -126,6 +135,7 @@ func (r *BucketResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 					int64planmodifier.UseStateForUnknown(),
 				},
 			},
+			"cors_rules": bucketCORSSchema(),
 			"objects": schema.Int64Attribute{
 				Description: "Number of objects in the bucket.",
 				Computed:    true,
@@ -161,6 +171,18 @@ func (r *BucketResource) Create(ctx context.Context, req resource.CreateRequest,
 		return
 	}
 
+	corsRules, corsDiags := bucketCORSRequest(ctx, plan.CorsRules)
+	resp.Diagnostics.Append(corsDiags...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	if corsRules != nil {
+		if err := r.checkBucketCORSSupport(ctx); err != nil {
+			resp.Diagnostics.AddError("Cannot manage bucket CORS", err.Error())
+			return
+		}
+	}
+
 	alias := plan.GlobalAlias.ValueString()
 	createResp, err := r.client.Inner().CreateBucketWithResponse(ctx, garage.CreateBucketJSONRequestBody{
 		GlobalAlias: &alias,
@@ -179,15 +201,20 @@ func (r *BucketResource) Create(ctx context.Context, req resource.CreateRequest,
 	plan.ID = types.StringValue(bucket.Id)
 	plan.Created = types.StringValue(bucket.Created.Format("2006-01-02T15:04:05Z"))
 
-	// Save state immediately so partial failure can be recovered
-	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+	// Record the confirmed bucket identity before applying its settings.
+	recovery := plan
+	if corsRules != nil {
+		r.mapBucketToState(bucket, &recovery)
+		recovery.CorsRules = types.ListNull(bucketCORSRuleType)
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &recovery)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
 	// Step 2: Update bucket with quotas/website if configured
-	needsUpdate := false
-	updateBody := garage.UpdateBucketRequestBody{}
+	needsUpdate := corsRules != nil
+	updateBody := garage.UpdateBucketRequestBody{CorsRules: corsRules}
 
 	if !plan.WebsiteAccess.IsNull() && !plan.WebsiteAccess.IsUnknown() && plan.WebsiteAccess.ValueBool() {
 		needsUpdate = true
@@ -219,7 +246,14 @@ func (r *BucketResource) Create(ctx context.Context, req resource.CreateRequest,
 		updateBody.Quotas = &quotas
 	}
 
-	if needsUpdate {
+	if corsRules != nil {
+		var err error
+		bucket, err = r.updateBucketCORS(ctx, bucket.Id, updateBody, plan.CorsRules)
+		if err != nil {
+			resp.Diagnostics.AddError("Error applying the new bucket CORS policy", err.Error())
+			return
+		}
+	} else if needsUpdate {
 		updateResp, err := r.client.Inner().UpdateBucketWithResponse(ctx,
 			&garage.UpdateBucketParams{Id: bucket.Id}, updateBody)
 		if err != nil {
@@ -266,6 +300,14 @@ func (r *BucketResource) Read(ctx context.Context, req resource.ReadRequest, res
 	}
 
 	r.mapBucketToState(getResp.JSON200, &state)
+	if !state.CorsRules.IsNull() {
+		rules, diags := bucketCORSState(ctx, getResp.JSON200.CorsRules, state.CorsRules)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		state.CorsRules = rules
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -278,51 +320,87 @@ func (r *BucketResource) Update(ctx context.Context, req resource.UpdateRequest,
 		return
 	}
 
+	legacy := plan.CorsRules.IsNull() && state.CorsRules.IsNull()
 	updateBody := garage.UpdateBucketRequestBody{}
-
-	// Website config — always send to ensure toggling works
-	websiteEnabled := plan.WebsiteAccess.ValueBool()
-	websiteAccess := garage.UpdateBucketWebsiteAccess{
-		Enabled: websiteEnabled,
-	}
-	if websiteEnabled {
-		if !plan.IndexDocument.IsNull() && !plan.IndexDocument.IsUnknown() {
-			idx := plan.IndexDocument.ValueString()
-			websiteAccess.IndexDocument = &idx
+	if legacy || !plan.WebsiteAccess.Equal(state.WebsiteAccess) ||
+		!plan.IndexDocument.Equal(state.IndexDocument) || !plan.ErrorDocument.Equal(state.ErrorDocument) {
+		website := garage.UpdateBucketWebsiteAccess{Enabled: plan.WebsiteAccess.ValueBool()}
+		if website.Enabled {
+			if !plan.IndexDocument.IsUnknown() {
+				website.IndexDocument = plan.IndexDocument.ValueStringPointer()
+			}
+			if !plan.ErrorDocument.IsUnknown() {
+				website.ErrorDocument = plan.ErrorDocument.ValueStringPointer()
+			}
 		}
-		if !plan.ErrorDocument.IsNull() && !plan.ErrorDocument.IsUnknown() {
-			errDoc := plan.ErrorDocument.ValueString()
-			websiteAccess.ErrorDocument = &errDoc
+		updateBody.WebsiteAccess = &website
+	}
+	if legacy || !plan.MaxSize.Equal(state.MaxSize) || !plan.MaxObjects.Equal(state.MaxObjects) {
+		quotas := &garage.ApiBucketQuotas{}
+		if !plan.MaxSize.IsUnknown() {
+			quotas.MaxSize = plan.MaxSize.ValueInt64Pointer()
 		}
+		if !plan.MaxObjects.IsUnknown() {
+			quotas.MaxObjects = plan.MaxObjects.ValueInt64Pointer()
+		}
+		updateBody.Quotas = quotas
 	}
-	updateBody.WebsiteAccess = &websiteAccess
-
-	// Quotas
-	quotas := garage.ApiBucketQuotas{}
-	if !plan.MaxSize.IsNull() && !plan.MaxSize.IsUnknown() {
-		v := plan.MaxSize.ValueInt64()
-		quotas.MaxSize = &v
-	}
-	if !plan.MaxObjects.IsNull() && !plan.MaxObjects.IsUnknown() {
-		v := plan.MaxObjects.ValueInt64()
-		quotas.MaxObjects = &v
-	}
-	updateBody.Quotas = &quotas
 
 	bucketID := state.ID.ValueString()
-	updateResp, err := r.client.Inner().UpdateBucketWithResponse(ctx,
-		&garage.UpdateBucketParams{Id: bucketID}, updateBody)
-	if err != nil {
-		resp.Diagnostics.AddError("Error updating bucket", err.Error())
-		return
-	}
-	if updateResp.JSON200 == nil {
-		resp.Diagnostics.AddError("Error updating bucket",
-			fmt.Sprintf("unexpected status: %s", updateResp.Status()))
-		return
+	var bucket *garage.GetBucketInfoResponse
+	if !plan.CorsRules.IsNull() && !plan.CorsRules.Equal(state.CorsRules) {
+		rules, diags := bucketCORSRequest(ctx, plan.CorsRules)
+		resp.Diagnostics.Append(diags...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if err := r.checkBucketCORSSupport(ctx); err != nil {
+			resp.Diagnostics.AddError("Cannot manage bucket CORS", err.Error())
+			return
+		}
+		updateBody.CorsRules = rules
+		if state.CorsRules.IsNull() {
+			// Adoption does not need to rewrite an already matching policy.
+			var err error
+			bucket, err = r.readBucketForCORS(ctx, bucketID)
+			if err != nil {
+				resp.Diagnostics.AddError("Error reading bucket before managing CORS", err.Error())
+				return
+			}
+			if bucketCORSMatches(ctx, bucket, plan.CorsRules) {
+				updateBody.CorsRules = nil
+			}
+		}
 	}
 
-	r.mapBucketToState(updateResp.JSON200, &plan)
+	switch {
+	case updateBody.CorsRules != nil:
+		var err error
+		bucket, err = r.updateBucketCORS(ctx, bucketID, updateBody, plan.CorsRules)
+		if err != nil {
+			resp.Diagnostics.AddError("Error updating bucket CORS", err.Error())
+			return
+		}
+	case updateBody.WebsiteAccess != nil || updateBody.Quotas != nil:
+		updateResp, err := r.client.Inner().UpdateBucketWithResponse(ctx, &garage.UpdateBucketParams{Id: bucketID}, updateBody)
+		if err != nil {
+			resp.Diagnostics.AddError("Error updating bucket", err.Error())
+			return
+		}
+		if updateResp.JSON200 == nil {
+			resp.Diagnostics.AddError("Error updating bucket", fmt.Sprintf("unexpected status: %s", updateResp.Status()))
+			return
+		}
+		bucket = updateResp.JSON200
+	case bucket == nil:
+		var err error
+		bucket, err = r.readBucketForCORS(ctx, bucketID)
+		if err != nil {
+			resp.Diagnostics.AddError("Error reading bucket", err.Error())
+			return
+		}
+	}
+	r.mapBucketToState(bucket, &plan)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
@@ -396,4 +474,255 @@ func (r *BucketResource) mapBucketToState(bucket *garage.GetBucketInfoResponse, 
 	if len(bucket.GlobalAliases) > 0 {
 		state.GlobalAlias = types.StringValue(bucket.GlobalAliases[0])
 	}
+}
+
+type bucketCORSRule struct {
+	AllowedOrigins types.List   `tfsdk:"allowed_origins"`
+	AllowedMethods types.List   `tfsdk:"allowed_methods"`
+	AllowedHeaders types.List   `tfsdk:"allowed_headers"`
+	ExposeHeaders  types.List   `tfsdk:"expose_headers"`
+	ID             types.String `tfsdk:"id"`
+	MaxAgeSeconds  types.Int64  `tfsdk:"max_age_seconds"`
+}
+
+var (
+	bucketCORSRuleType = types.ObjectType{AttrTypes: map[string]attr.Type{
+		"allowed_origins": types.ListType{ElemType: types.StringType},
+		"allowed_methods": types.ListType{ElemType: types.StringType},
+		"allowed_headers": types.ListType{ElemType: types.StringType},
+		"expose_headers":  types.ListType{ElemType: types.StringType},
+		"id":              types.StringType,
+		"max_age_seconds": types.Int64Type,
+	}}
+	corsHTTPToken     = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+	corsOrigin        = regexp.MustCompile(`^(?:\*|null|https?://(?:[A-Za-z0-9.*_-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9*]+)?)$`)
+	corsGarageVersion = regexp.MustCompile(`^v?2\.([0-9]+)\.[0-9]+(?:\+[0-9A-Za-z.-]+)?$`)
+)
+
+func bucketCORSSchema() schema.ListNestedAttribute {
+	required := func(description string, pattern *regexp.Regexp) schema.ListAttribute {
+		return schema.ListAttribute{
+			Description: description,
+			Required:    true,
+			ElementType: types.StringType,
+			Validators: []validator.List{
+				listvalidator.SizeAtLeast(1),
+				listvalidator.ValueStringsAre(stringvalidator.RegexMatches(pattern, "must have a valid HTTP format")),
+			},
+		}
+	}
+	optionalHeaders := func(description string) schema.ListAttribute {
+		return schema.ListAttribute{
+			Description: description,
+			Optional:    true,
+			ElementType: types.StringType,
+			Validators: []validator.List{
+				listvalidator.ValueStringsAre(stringvalidator.RegexMatches(corsHTTPToken, "must be a valid HTTP header name")),
+			},
+		}
+	}
+	return schema.ListNestedAttribute{
+		Description: "Ordered CORS rules on the global bucket alias. Omit to keep the live policy unmanaged, or set an empty list to clear it. Managing rules requires Garage 2.6.0 or a compatible later 2.x release and permission to read GetClusterStatus.",
+		Optional:    true,
+		NestedObject: schema.NestedAttributeObject{Attributes: map[string]schema.Attribute{
+			"allowed_origins": required("Allowed browser origins or origin patterns.", corsOrigin),
+			"allowed_methods": required("Allowed HTTP request methods.", corsHTTPToken),
+			"allowed_headers": optionalHeaders("Request headers allowed by this rule."),
+			"expose_headers":  optionalHeaders("Response headers exposed to the browser."),
+			"id":              schema.StringAttribute{Description: "Optional Garage CORS rule identifier.", Optional: true},
+			"max_age_seconds": schema.Int64Attribute{
+				Description: "Maximum age stored in the Garage policy. Garage 2.6.0 does not emit a preflight max-age header.",
+				Optional:    true, Validators: []validator.Int64{int64validator.AtLeast(0)},
+			},
+		}},
+	}
+}
+
+func bucketCORSRequest(ctx context.Context, value types.List) (*[]garage.CorsRule, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	if value.IsNull() {
+		return nil, diags
+	}
+	var rules []bucketCORSRule
+	diags.Append(value.ElementsAs(ctx, &rules, false)...)
+	if diags.HasError() {
+		return nil, diags
+	}
+	wire := make([]garage.CorsRule, 0, len(rules))
+	readStrings := func(list types.List) []interface{} {
+		var strings []string
+		diags.Append(list.ElementsAs(ctx, &strings, false)...)
+		values := make([]interface{}, len(strings))
+		for i, value := range strings {
+			values[i] = value
+		}
+		return values
+	}
+	for _, rule := range rules {
+		entry := garage.CorsRule{
+			AllowedOrigin: readStrings(rule.AllowedOrigins),
+			AllowedMethod: readStrings(rule.AllowedMethods),
+			MaxAgeSeconds: rule.MaxAgeSeconds.ValueInt64Pointer(),
+		}
+		if !rule.ID.IsNull() && !rule.ID.IsUnknown() {
+			entry.ID = rule.ID.ValueString()
+		}
+		if !rule.AllowedHeaders.IsNull() {
+			headers := readStrings(rule.AllowedHeaders)
+			entry.AllowedHeader = &headers
+		}
+		if !rule.ExposeHeaders.IsNull() {
+			headers := readStrings(rule.ExposeHeaders)
+			entry.ExposeHeader = &headers
+		}
+		wire = append(wire, entry)
+	}
+	return &wire, diags
+}
+
+func bucketCORSState(ctx context.Context, wire *[]garage.CorsRule, previous types.List) (types.List, diag.Diagnostics) {
+	var diags diag.Diagnostics
+	var previousRules []bucketCORSRule
+	diags.Append(previous.ElementsAs(ctx, &previousRules, false)...)
+	if diags.HasError() {
+		return types.ListNull(bucketCORSRuleType), diags
+	}
+	rules := []bucketCORSRule{}
+	if wire != nil {
+		for i, entry := range *wire {
+			var prior bucketCORSRule
+			if i < len(previousRules) {
+				prior = previousRules[i]
+			}
+			readStrings := func(values []interface{}, optional bool, prior types.List) types.List {
+				if optional && len(values) == 0 && (prior.IsNull() || len(prior.Elements()) != 0) {
+					return types.ListNull(types.StringType)
+				}
+				elements := make([]attr.Value, 0, len(values))
+				for _, value := range values {
+					if item, ok := value.(string); ok {
+						elements = append(elements, types.StringValue(item))
+					} else {
+						diags.AddError("Invalid bucket CORS response", "Garage returned a non-string value in a CORS rule.")
+						return types.ListNull(types.StringType)
+					}
+				}
+				return types.ListValueMust(types.StringType, elements)
+			}
+			rule := bucketCORSRule{
+				AllowedOrigins: readStrings(entry.AllowedOrigin, false, prior.AllowedOrigins),
+				AllowedMethods: readStrings(entry.AllowedMethod, false, prior.AllowedMethods),
+				ID:             types.StringNull(),
+				MaxAgeSeconds:  types.Int64PointerValue(entry.MaxAgeSeconds),
+			}
+			var allowedHeaders, exposedHeaders []interface{}
+			if entry.AllowedHeader != nil {
+				allowedHeaders = *entry.AllowedHeader
+			}
+			if entry.ExposeHeader != nil {
+				exposedHeaders = *entry.ExposeHeader
+			}
+			rule.AllowedHeaders = readStrings(allowedHeaders, true, prior.AllowedHeaders)
+			rule.ExposeHeaders = readStrings(exposedHeaders, true, prior.ExposeHeaders)
+			if entry.ID != nil {
+				if value, ok := entry.ID.(string); ok {
+					rule.ID = types.StringValue(value)
+				} else {
+					diags.AddError("Invalid bucket CORS response", "Garage returned a non-string CORS rule identifier.")
+				}
+			}
+			rules = append(rules, rule)
+		}
+	}
+	value, conversion := types.ListValueFrom(ctx, bucketCORSRuleType, rules)
+	diags.Append(conversion...)
+	return value, diags
+}
+
+func bucketCORSMatches(ctx context.Context, bucket *garage.GetBucketInfoResponse, wanted types.List) bool {
+	actual, diags := bucketCORSState(ctx, bucket.CorsRules, wanted)
+	return !diags.HasError() && actual.Equal(wanted)
+}
+
+func (r *BucketResource) checkBucketCORSSupport(ctx context.Context) error {
+	response, err := r.client.Inner().GetClusterStatusWithResponse(ctx)
+	if err != nil {
+		return fmt.Errorf("GetClusterStatus could not be read; verify connectivity and the Garage Admin API token's cluster status permission")
+	}
+	if response.JSON200 == nil {
+		return fmt.Errorf("GetClusterStatus returned HTTP %d; managing CORS requires permission to read cluster status", response.StatusCode())
+	}
+	if len(response.JSON200.Nodes) == 0 {
+		return fmt.Errorf("GetClusterStatus did not report any Garage node versions")
+	}
+	for _, node := range response.JSON200.Nodes {
+		version := ""
+		if node.GarageVersion != nil {
+			version = *node.GarageVersion
+		}
+		match := corsGarageVersion.FindStringSubmatch(version)
+		if len(match) != 2 {
+			return fmt.Errorf("a Garage node reported an unknown or incompatible version; CORS requires Garage 2.6.0 or a compatible later 2.x release")
+		}
+		minor, err := strconv.Atoi(match[1])
+		if err != nil || minor < 6 {
+			return fmt.Errorf("a Garage node is older than the required CORS version, Garage 2.6.0")
+		}
+	}
+	return nil
+}
+
+func (r *BucketResource) readBucketForCORS(ctx context.Context, id string) (*garage.GetBucketInfoResponse, error) {
+	resp, err := r.client.Inner().GetBucketInfoWithResponse(ctx, &garage.GetBucketInfoParams{Id: &id})
+	if err != nil {
+		return nil, fmt.Errorf("GetBucketInfo could not be read for bucket %s", id)
+	}
+	if resp.JSON200 == nil {
+		return nil, fmt.Errorf("GetBucketInfo returned HTTP %d for bucket %s", resp.StatusCode(), id)
+	}
+	if resp.JSON200.Id != id {
+		return nil, fmt.Errorf("GetBucketInfo did not confirm the requested bucket ID %s", id)
+	}
+	return resp.JSON200, nil
+}
+
+func (r *BucketResource) updateBucketCORS(ctx context.Context, id string, body garage.UpdateBucketRequestBody, wanted types.List) (*garage.GetBucketInfoResponse, error) {
+	resp, err := r.client.Inner().UpdateBucketWithResponse(ctx, &garage.UpdateBucketParams{Id: id}, body)
+	var bucket *garage.GetBucketInfoResponse
+	switch {
+	case err != nil || resp.StatusCode() >= 500:
+		// Check the known bucket once. Repeating the write could overwrite a later policy.
+		bucket, _ = r.readBucketForCORS(ctx, id)
+	case resp.JSON200 != nil:
+		bucket = resp.JSON200
+	default:
+		return nil, fmt.Errorf("UpdateBucket returned HTTP %d for bucket %s", resp.StatusCode(), id)
+	}
+
+	if bucket != nil && bucket.Id == id && bucketCORSMatches(ctx, bucket, wanted) &&
+		(body.Quotas == nil || (sameBucketSetting(bucket.Quotas.MaxSize, body.Quotas.MaxSize) &&
+			sameBucketSetting(bucket.Quotas.MaxObjects, body.Quotas.MaxObjects))) &&
+		(body.WebsiteAccess == nil || websiteSettingsMatch(bucket, body.WebsiteAccess)) {
+		return bucket, nil
+	}
+	return nil, fmt.Errorf("the requested settings could not be confirmed for bucket %s; inspect its live settings and reconcile or import this bucket in Terraform state before retrying", id)
+}
+
+func sameBucketSetting[T comparable](actual, wanted *T) bool {
+	if actual == nil || wanted == nil {
+		return actual == nil && wanted == nil
+	}
+	return *actual == *wanted
+}
+
+func websiteSettingsMatch(bucket *garage.GetBucketInfoResponse, wanted *garage.UpdateBucketWebsiteAccess) bool {
+	if bucket.WebsiteAccess != wanted.Enabled {
+		return false
+	}
+	if !wanted.Enabled {
+		return true
+	}
+	return bucket.WebsiteConfig != nil && wanted.IndexDocument != nil &&
+		bucket.WebsiteConfig.IndexDocument == *wanted.IndexDocument &&
+		sameBucketSetting(bucket.WebsiteConfig.ErrorDocument, wanted.ErrorDocument)
 }
