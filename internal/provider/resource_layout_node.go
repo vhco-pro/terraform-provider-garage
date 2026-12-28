@@ -287,7 +287,7 @@ func (r *LayoutNodeResource) stageAndApply(ctx context.Context, nodeID, zone str
 
 		if applyResp.JSON200 == nil {
 			if strings.Contains(string(applyResp.Body), "smaller than the replication factor") {
-				return 0, fmt.Errorf("applying layout: %w", errLayoutReplication)
+				return 0, fmt.Errorf("applying layout: HTTP status %d: %w", applyResp.StatusCode(), errLayoutReplication)
 			}
 			return 0, fmt.Errorf("applying layout: unexpected HTTP status %d", applyResp.StatusCode())
 		}

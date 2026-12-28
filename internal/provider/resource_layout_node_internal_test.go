@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -113,12 +114,13 @@ func TestLayoutApplyErrorDoesNotExposeResponseBody(t *testing.T) {
 	const canary = "diagnostic-test-value"
 
 	for _, test := range []struct {
-		name string
-		body string
-		want string
+		name   string
+		body   string
+		want   string
+		status int
 	}{
-		{name: "unexpected error", body: canary, want: "500"},
-		{name: "replication guard", body: "smaller than the replication factor: " + canary, want: "smaller than the replication factor"},
+		{name: "unexpected error", body: canary, want: "unexpected HTTP status", status: http.StatusInternalServerError},
+		{name: "replication guard", body: "smaller than the replication factor: " + canary, want: "smaller than the replication factor", status: http.StatusBadRequest},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -133,7 +135,7 @@ func TestLayoutApplyErrorDoesNotExposeResponseBody(t *testing.T) {
 				w.WriteHeader(http.StatusOK)
 			})
 			routes.HandleFunc("/v2/ApplyClusterLayout", func(w http.ResponseWriter, req *http.Request) {
-				http.Error(w, test.body, http.StatusInternalServerError)
+				http.Error(w, test.body, test.status)
 			})
 			server := httptest.NewServer(routes)
 			t.Cleanup(server.Close)
@@ -144,8 +146,8 @@ func TestLayoutApplyErrorDoesNotExposeResponseBody(t *testing.T) {
 			}
 			resource := &LayoutNodeResource{client: client}
 			_, err = resource.stageAndApply(t.Context(), strings.Repeat("a", 64), "", types.Int64Null(), nil, true)
-			if err == nil || !strings.Contains(err.Error(), test.want) {
-				t.Fatalf("layout error = %v, want %q", err, test.want)
+			if err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), strconv.Itoa(test.status)) {
+				t.Fatalf("layout error = %v, want HTTP status %d and %q", err, test.status, test.want)
 			}
 			if strings.Contains(err.Error(), canary) {
 				t.Fatal("layout error contains a value from the response body")
