@@ -132,7 +132,8 @@ operation.
 
 ## Tasks
 
-None yet. Write the implementation tasks after owner acceptance.
+- [ ] T1 `internal/provider/resource_bucket.go`, `internal/provider/resource_bucket_cors_test.go` - Add managed CORS to normal bucket resource operations after local HTTP regression tests fail for missing behavior. Verify policy ownership, version rejection, the actual outgoing payload, and confirmed or uncertain write recovery (AC-01, AC-02, AC-03, AC-04).
+- [ ] T2 `Makefile`, `testdata/check_bucket_cors.py`, `docs/resources/bucket.md`, `examples/resources/garage_bucket/resource.tf` - Rehearse CORS, import and drift in Terraform and OpenTofu against native Garage. Check the browser preflight, S3 object and website behavior and validate the Registry example using local Make commands (AC-01, AC-02, AC-03, AC-04).
 
 ## Open Questions
 
