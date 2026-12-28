@@ -1,6 +1,6 @@
 ---
-status: draft
-status_description: "Advisory findings incorporated. Awaiting owner acceptance."
+status: planned
+status_description: "Owner accepted the lifecycle design at 878809a."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/9
 goal: "Manage object expiration and incomplete multipart upload cleanup on a Garage bucket without disturbing lifecycle rules that Terraform does not own."
 covers:
@@ -202,6 +202,7 @@ None.
 | Date | Review | Kind | Commit | Model | Isolation | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 | R-1 | spec | `1de703a` | unknown | procedural | 7 should-fix |
+| 2026-12-28 | R-1 | spec | `878809a1a8c8690fb2cf09e2f451ca6f8ed541a9` | n/a | n/a | accepted by owner |
 
 - R-1 F-01 applied. Documented worker time zones, cached policy and queued actions.
 - R-1 F-02 applied. Added capability checks for absent managed readback and explicit routing requirements.
