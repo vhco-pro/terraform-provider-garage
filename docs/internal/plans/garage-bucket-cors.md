@@ -1,6 +1,6 @@
 ---
-status: draft
-status_description: "Draft awaiting owner acceptance. The advisory review findings are incorporated."
+status: planned
+status_description: "Accepted by the owner at 6211e5a."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/8
 goal: "Manage Garage bucket CORS rules in Terraform without changing externally managed rules when the configuration omits them."
 covers:
@@ -144,6 +144,7 @@ and is part of the proposed contract.
 | Date | Review | Kind | Commit | Model | Isolation | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 | R-1 | spec | `4e16ddb10c655d3560d268fbb3c8f334f9b4db94` | unknown | procedural | Five advisory findings addressed |
+| 2026-12-28 | R-1 | spec | `6211e5a24bd42be056da59d36bcaadf37e368b84` | n/a | n/a | accepted by owner |
 
 ### R-1
 
