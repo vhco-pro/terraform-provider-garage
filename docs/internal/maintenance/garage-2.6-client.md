@@ -16,7 +16,7 @@ The starting schema was v2.2.0. The Fedora candidate and a fresh download matche
 
 The isolated checkout had the same five-file diff. Terraform providers schema -json returned identical parsed output for the two local binaries, including six resources and ten data sources. With TF_ACC=1, go test ./... -v -count=1 -timeout 30m -race passed 58 top-level tests per Garage version, including 35 acceptance tests. Both runs skipped TestAccDataSourceAdminToken_current for the static token. The 2.0.0 binary required the explicit layout steps from CI. The 2.6.0 binary supported single-node bootstrap. Both clusters stopped after the tests.
 
-The two new Admin API operations are ListBucketsInfo and ListKeysInfo. They remain outside the Terraform schema. The coverage matrix, new data sources and OpenTofu upgrade checks still need work.
+The two new Admin API operations are ListBucketsInfo and ListKeysInfo. They remain outside the Terraform schema. The [Admin API coverage matrix](garage-admin-api-coverage.md) maps all operations to existing Terraform types, follow-up work, or an explicit exclusion.
 
 ## Reviews
 
@@ -32,4 +32,4 @@ NO FINDINGS
 
 ## State
 
-Locally complete for the client refresh. The remaining coverage work stays with issue 7.
+Locally complete for the client refresh and coverage inventory. New provider capabilities and broader upgrade checks are tracked in the coverage matrix.
