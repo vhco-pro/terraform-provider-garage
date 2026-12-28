@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.error import URLError
 from urllib.request import ProxyHandler, Request, build_opener
 
 import boto3
@@ -118,26 +119,32 @@ def exercise(cli, work, endpoint, s3_url, env, candidate):
     )
 
 
-def bootstrap(garage, config, work, env, server):
+def bootstrap(endpoint, token, server):
+    client = build_opener(ProxyHandler({}))
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    status = Request(endpoint + "/v2/GetClusterStatus", headers=headers)
     deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         fixture.require(server.poll() is None, "Garage exited before layout bootstrap")
-        result = subprocess.run(
-            [garage, "-c", str(config), "node", "id", "-q"],
-            cwd=work, capture_output=True, text=True, env=env, timeout=3, check=False,
-        )
-        if result.returncode == 0:
-            node_id = result.stdout.strip().split("@")[0]
-            break
+        try:
+            with client.open(status, timeout=1) as response:
+                nodes = [node for node in json.load(response)["nodes"] if node["isUp"]]
+            if nodes:
+                break
+        except (URLError, TimeoutError):
+            pass
         time.sleep(0.25)
     else:
-        raise RuntimeError("Garage did not report a node ID within 30 seconds")
+        raise RuntimeError("Garage did not report a live node within 30 seconds")
 
-    for args in (
-        ["layout", "assign", "-z", "dc1", "-c", "1G", node_id],
-        ["layout", "apply", "--version", "1"],
+    roles = [{"id": nodes[0]["id"], "zone": "dc1", "capacity": 1073741824, "tags": []}]
+    for operation, body in (
+        ("UpdateClusterLayout", {"roles": roles}),
+        ("ApplyClusterLayout", {"version": 1}),
     ):
-        fixture.command([garage, "-c", str(config), *args], work, env, "bootstrap Garage")
+        request = Request(endpoint + "/v2/" + operation, data=json.dumps(body).encode(), headers=headers)
+        with client.open(request, timeout=5) as response:
+            fixture.require(response.status == 200, f"Garage {operation} failed")
 
 
 def main():
@@ -168,7 +175,7 @@ def main():
         with (work / "garage.log").open("wb") as log:
             server = subprocess.Popen(args, env=env, cwd=work, stdout=log, stderr=subprocess.STDOUT)
             try:
-                bootstrap(garage, config, work, env, server)
+                bootstrap(endpoint, token, server)
                 fixture.wait_for_garage(server, endpoint, token)
                 for cli in ("terraform", "tofu"):
                     exercise(cli, work, endpoint, f"http://127.0.0.1:{s3}", env, candidate)
