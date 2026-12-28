@@ -20,6 +20,16 @@ The two new Admin API operations are ListBucketsInfo and ListKeysInfo. They rema
 
 ## Reviews
 
+### R-1
+
+Target: de509e63f40a99b9bfdd0fd6cbc5c360e37d3b79
+Model: unknown
+Isolation: procedural
+
+```text
+NO FINDINGS
+```
+
 ## State
 
-Review pending.
+Locally complete for the client refresh. The remaining coverage work stays with issue 7.
