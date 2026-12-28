@@ -21,6 +21,6 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    uses: vhco-pro/gh-release-workflow/.github/workflows/docs-pages.yml@c6e67b02a063c30bc6e71a42797e28365cc7ffa8 # Pages workflow candidate
+    uses: vhco-pro/gh-release-workflow/.github/workflows/docs-pages.yml@9338320f27b2d9269765a9206d3cfa3accec773e # v0.2.0
     with:
       deploy: true
