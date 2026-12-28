@@ -60,6 +60,15 @@ removals visible in Terraform state.
 Keep zone redundancy out of the first role-management change unless the
 accepted spec includes its upgrade, drift and removal semantics.
 
+## Native Garage rehearsal
+
+Three loopback Garage 2.6.0 instances with replication factor three joined one
+disposable cluster. Preview rejected a single staged storage role and left
+the active version unchanged. A batch of three roles previewed successfully,
+applied with one version increase, and all three nodes reported that version.
+This check exercised the Garage Admin API directly. The Terraform resource
+and its ownership and failure behavior still need implementation and tests.
+
 ## Verification required before implementation can ship
 
 Use a disposable native multi-node Garage fixture under a local Make target.

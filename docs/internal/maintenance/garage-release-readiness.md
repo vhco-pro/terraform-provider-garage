@@ -64,3 +64,14 @@ The shared workflow handles the actual GitVersion tag, signing and publication.
 - Use the tested versions in the [migration guide PR](https://github.com/vhco-pro/terraform-provider-garage/pull/19)
   and the [compatibility inventory PR](https://github.com/vhco-pro/terraform-provider-garage/pull/18)
   when preparing the release notes.
+
+## v0.1.6 release evidence
+
+The first approved main merge published
+[v0.1.6](https://github.com/vhco-pro/terraform-provider-garage/releases/tag/v0.1.6)
+from commit `a02cf4dd`. All six archives and the Registry manifest passed
+integrity checks against the signed SHA-256 list. The Terraform Registry
+returned the Linux amd64 package metadata with a signing key. The OpenTofu
+download endpoint for that version initially returned HTTP 404. The
+[migration guide](https://vhco-pro.github.io/terraform-provider-garage/docs/guides/migrate_from_jkossis/)
+was deployed from the next merge and rendered in Chromium and Firefox.
