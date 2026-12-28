@@ -93,7 +93,7 @@ func (d *KeysDataSource) Schema(_ context.Context, _ datasource.SchemaRequest, r
 }
 
 func (d *KeysDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	listResp, err := d.client.Inner().ListKeysWithResponse(ctx)
+	listResp, err := d.client.Inner().ListKeysWithResponse(ctx, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Error listing keys", err.Error())
 		return

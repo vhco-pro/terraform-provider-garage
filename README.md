@@ -64,3 +64,17 @@ TF_ACC=1 GARAGE_ENDPOINT=http://localhost:3903 GARAGE_TOKEN=test-admin-token \
 ```
 
 See the [registry docs](https://registry.terraform.io/providers/vhco-pro/garage/latest/docs) for full resource and data source documentation.
+
+### Provider migration rehearsal
+
+Run `GARAGE_BIN=/path/to/garage make test-migration` before updating the migration guide.
+It needs a Garage 2.6.0 executable for your platform, Python 3 with boto3, Terraform and
+OpenTofu on `PATH`, and access to both public registries. The rehearsal uses
+`jkossis/garage` 1.0.5 and `vhco-pro/garage` 0.1.5.
+The tested client versions are Terraform 1.17.2, OpenTofu 1.13.9 and boto3 1.43.122.
+
+The command creates a fresh loopback Garage cluster and uses disposable local state.
+It checks provider-address replacement and fresh imports for a bucket, a key and a
+permission grant. A plan with any changes fails the check. It also checks that the
+original credentials can read the original object. The process and test data are removed
+when the command exits.

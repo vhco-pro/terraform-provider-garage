@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Garage administration API",
-    "description": "Administrate your Garage cluster programatically, including status, layout, keys, buckets, and maintainance tasks.\n\n*Disclaimer: This API may change in future Garage versions. Read the changelog and upgrade your scripts before upgrading. Additionnaly, this specification is early stage and can contain bugs, so be careful and please report any issues on our issue tracker.*",
+    "description": "Administrate your Garage cluster programmatically, including status, layout, keys, buckets, and maintenance tasks.\n\n*Disclaimer: This API may change in future Garage versions. Read the changelog and upgrade your scripts before upgrading. Additionally, this specification is early stage and can contain bugs, so be careful and please report any issues on our issue tracker.*",
     "contact": {
       "name": "The Garage team",
       "url": "https://garagehq.deuxfleurs.fr/",
@@ -12,7 +12,7 @@
       "name": "AGPL-3.0",
       "identifier": "AGPL-3.0"
     },
-    "version": "v2.2.0"
+    "version": "v2.6.0"
   },
   "servers": [
     {
@@ -1243,6 +1243,27 @@
         ],
         "description": "List all the buckets on the cluster with their UUID and their global and local aliases.",
         "operationId": "ListBuckets",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Bucket ID of the first bucket to return",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of buckets to return in a single call",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Returns the UUID of all the buckets and all their aliases",
@@ -1260,6 +1281,51 @@
         }
       }
     },
+    "/v2/ListBucketsInfo": {
+      "get": {
+        "tags": [
+          "Bucket"
+        ],
+        "description": "List all the buckets on their cluster, returning full info in the same format as `GetBucketInfo`. This endpoint might be costly and take some time to execute.",
+        "operationId": "ListBucketsInfo",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Bucket ID of the first bucket to return",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of buckets to return in a single call",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Returns a detailed description of all buckets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListBucketsInfoResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
     "/v2/ListKeys": {
       "get": {
         "tags": [
@@ -1267,6 +1333,27 @@
         ],
         "description": "Returns all API access keys in the cluster.",
         "operationId": "ListKeys",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Key ID of the first key to return",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of keys to return in a single call",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Returns the key identifier (aka `AWS_ACCESS_KEY_ID`) and its associated, human friendly, name if any (otherwise return an empty string)",
@@ -1274,6 +1361,51 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ListKeysResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error"
+          }
+        }
+      }
+    },
+    "/v2/ListKeysInfo": {
+      "get": {
+        "tags": [
+          "Access key"
+        ],
+        "description": "Returns all API access keys in the cluster with details in the same format as `GetKeyInfo`. This endpoint might be costly and take some time to execute.",
+        "operationId": "ListKeysInfo",
+        "parameters": [
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Key ID of the first key to return",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Maximum number of keys to return in a single call",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Return detailed information about all keys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListKeysInfoResponse"
                 }
               }
             }
@@ -1793,6 +1925,11 @@
               "type": "string"
             },
             "description": "Plain-text information about the layout computation\n(do not try to parse this)"
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/ComputationStat",
+            "description": "Structured statistics about the layout computation",
+            "nullable": true
           }
         }
       },
@@ -2105,6 +2242,176 @@
           "Historical"
         ]
       },
+      "ComputationStat": {
+        "type": "object",
+        "required": [
+          "replicationFactor",
+          "effectiveZoneRedundancy",
+          "partitionSize",
+          "lowPartitionSize",
+          "usableCapacity",
+          "totalCapacity",
+          "effectiveCapacity",
+          "lowUsableCapacity",
+          "zones"
+        ],
+        "properties": {
+          "effectiveCapacity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The final effective capacity of the cluster, accounting for replication",
+            "minimum": 0
+          },
+          "effectiveZoneRedundancy": {
+            "type": "integer",
+            "description": "The zone redundancy factor achieved by this layout",
+            "minimum": 0
+          },
+          "lowPartitionSize": {
+            "type": "boolean",
+            "description": "Warning flag indicating when partitions are very small"
+          },
+          "lowUsableCapacity": {
+            "type": "boolean",
+            "description": "Warning flag indicating that the raw node capacity could not be used\neffectively"
+          },
+          "partitionSize": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size of a partition, in bytes",
+            "minimum": 0
+          },
+          "previousPartitionSize": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The size of a partition, in bytes, in the previous layout",
+            "minimum": 0,
+            "nullable": true
+          },
+          "replicationFactor": {
+            "type": "integer",
+            "description": "The cluster's replication factor",
+            "minimum": 0
+          },
+          "totalCapacity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The total raw capacity of nodes",
+            "minimum": 0
+          },
+          "totalMovedPartitions": {
+            "type": "integer",
+            "description": "The total number of partitions that will be moved to a new storage node",
+            "minimum": 0,
+            "nullable": true
+          },
+          "usableCapacity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The portion of total raw node capacity that is used by partitions",
+            "minimum": 0
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComputationStatZone"
+            },
+            "description": "Per-zone storage statistics"
+          }
+        }
+      },
+      "ComputationStatNode": {
+        "type": "object",
+        "required": [
+          "id",
+          "tags",
+          "storedPartitions",
+          "newPartitions",
+          "totalCapacity",
+          "usableCapacity"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The node's ID"
+          },
+          "newPartitions": {
+            "type": "integer",
+            "description": "The number of partitions that are newly replicated on this node",
+            "minimum": 0
+          },
+          "storedPartitions": {
+            "type": "integer",
+            "description": "The number of partitions that are replicated on this node",
+            "minimum": 0
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The node's tags as defined in the layout"
+          },
+          "totalCapacity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The node's raw capacity",
+            "minimum": 0
+          },
+          "usableCapacity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The portion of the node's raw capacity that is used by partitions it stores",
+            "minimum": 0
+          }
+        }
+      },
+      "ComputationStatZone": {
+        "type": "object",
+        "required": [
+          "name",
+          "nodes",
+          "totalReplicatedPartitions",
+          "uniquePartitions",
+          "totalCapacity",
+          "usableCapacity"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The name of the zone"
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComputationStatNode"
+            },
+            "description": "Per-node storage statistics for nodes in this zone"
+          },
+          "totalCapacity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The total raw capacity of nodes in this zone",
+            "minimum": 0
+          },
+          "totalReplicatedPartitions": {
+            "type": "integer",
+            "description": "The total number of partition replicas in this zone",
+            "minimum": 0
+          },
+          "uniquePartitions": {
+            "type": "integer",
+            "description": "The number of unique partitions that have at least one replica in this zone",
+            "minimum": 0
+          },
+          "usableCapacity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The used portion of the raw capacity of nodes in this zones",
+            "minimum": 0
+          }
+        }
+      },
       "ConnectClusterNodesRequest": {
         "type": "array",
         "items": {
@@ -2131,6 +2438,33 @@
           "success": {
             "type": "boolean",
             "description": "`true` if Garage managed to connect to this node"
+          }
+        }
+      },
+      "ConnectionParameters": {
+        "type": "object",
+        "required": [
+          "region"
+        ],
+        "properties": {
+          "k2vEndpoint": {
+            "type": "string",
+            "description": "K2V endpoint URL",
+            "nullable": true
+          },
+          "region": {
+            "type": "string",
+            "description": "Region parameter, put this in `$AWS_DEFAULT_REGION`"
+          },
+          "s3Endpoint": {
+            "type": "string",
+            "description": "S3 endpoint URL",
+            "nullable": true
+          },
+          "s3UsePathStyle": {
+            "type": "boolean",
+            "description": "whether S3 client should use path-style instead of DNS style",
+            "nullable": true
           }
         }
       },
@@ -2310,6 +2644,14 @@
             "format": "int64",
             "description": "Total number of bytes used by objects in this bucket"
           },
+          "corsRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/cors.Rule"
+            },
+            "description": "CORS rules for this bucket",
+            "nullable": true
+          },
           "created": {
             "type": "string",
             "format": "date-time",
@@ -2332,6 +2674,14 @@
               "$ref": "#/components/schemas/GetBucketInfoKey"
             },
             "description": "List of access keys that have permissions granted on this bucket"
+          },
+          "lifecycleRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/lifecycle.Rule"
+            },
+            "description": "Object lifecycle rules for this bucket",
+            "nullable": true
           },
           "objects": {
             "type": "integer",
@@ -2364,7 +2714,7 @@
           },
           "websiteAccess": {
             "type": "boolean",
-            "description": "Whether website acces is enabled for this bucket"
+            "description": "Whether website access is enabled for this bucket"
           },
           "websiteConfig": {
             "$ref": "#/components/schemas/GetBucketInfoWebsiteResponse",
@@ -2385,6 +2735,13 @@
           },
           "indexDocument": {
             "type": "string"
+          },
+          "routingRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/website.RoutingRule"
+            },
+            "nullable": true
           }
         }
       },
@@ -2403,7 +2760,7 @@
         "properties": {
           "connectedNodes": {
             "type": "integer",
-            "description": "the nubmer of nodes this Garage node currently has an open connection to",
+            "description": "the number of nodes this Garage node currently has an open connection to",
             "minimum": 0
           },
           "knownNodes": {
@@ -2535,8 +2892,49 @@
           "freeform"
         ],
         "properties": {
+          "bucketCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "number of buckets in the cluster",
+            "minimum": 0,
+            "nullable": true
+          },
+          "dataAvail": {
+            "type": "integer",
+            "format": "int64",
+            "description": "available storage space for object data in the entire cluster, in bytes",
+            "minimum": 0,
+            "nullable": true
+          },
           "freeform": {
-            "type": "string"
+            "type": "string",
+            "description": "cluster statistics as a free-form string, kept for compatibility with nodes\nrunning older v2.x versions of garage"
+          },
+          "incompleteAvailInfo": {
+            "type": "boolean",
+            "description": "true if the available storage space statistics are imprecise due to missing\ninformation of disconnected nodes. When this is the case, the actual\nspace available in the cluster might be lower than the reported values.",
+            "nullable": true
+          },
+          "metadataAvail": {
+            "type": "integer",
+            "format": "int64",
+            "description": "available storage space for object metadata in the entire cluster, in bytes",
+            "minimum": 0,
+            "nullable": true
+          },
+          "totalObjectBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "total size of objects stored in all buckets, before compression, deduplication and\nreplication (this is NOT equivalent to actual disk usage in the cluster)",
+            "minimum": 0,
+            "nullable": true
+          },
+          "totalObjectCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "total number of objects stored in all buckets",
+            "minimum": 0,
+            "nullable": true
           }
         }
       },
@@ -2868,6 +3266,12 @@
           "$ref": "#/components/schemas/GetAdminTokenInfoResponse"
         }
       },
+      "ListBucketsInfoResponse": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GetBucketInfoResponse"
+        }
+      },
       "ListBucketsResponse": {
         "type": "array",
         "items": {
@@ -2902,6 +3306,12 @@
               "$ref": "#/components/schemas/BucketLocalAlias"
             }
           }
+        }
+      },
+      "ListKeysInfoResponse": {
+        "type": "array",
+        "items": {
+          "$ref": "#/components/schemas/GetKeyInfoResponse"
         }
       },
       "ListKeysResponse": {
@@ -2986,24 +3396,68 @@
           "dbEngine"
         ],
         "properties": {
+          "addr": {
+            "type": "string",
+            "description": "Socket address used by other nodes to connect to this node for RPC",
+            "nullable": true
+          },
+          "connectionParameters": {
+            "$ref": "#/components/schemas/ConnectionParameters",
+            "description": "Connection parameters for S3 and K2V clients",
+            "nullable": true
+          },
+          "dataPartition": {
+            "$ref": "#/components/schemas/FreeSpaceResp",
+            "description": "Total and available space on the disk partition(s) containing the data\ndirectory(ies)",
+            "nullable": true
+          },
           "dbEngine": {
-            "type": "string"
+            "type": "string",
+            "description": "Database engine used for metadata"
+          },
+          "draining": {
+            "type": "boolean",
+            "description": "Whether this node is part of an older layout version and is draining data.",
+            "nullable": true
           },
           "garageFeatures": {
             "type": "array",
             "items": {
               "type": "string"
             },
+            "description": "Build-time features enabled for this garage release",
             "nullable": true
           },
           "garageVersion": {
-            "type": "string"
+            "type": "string",
+            "description": "Garage version running on this node"
+          },
+          "hostname": {
+            "type": "string",
+            "description": "Hostname of this node",
+            "nullable": true
+          },
+          "isUp": {
+            "type": "boolean",
+            "description": "Whether this node is connected in the cluster",
+            "nullable": true
+          },
+          "metadataPartition": {
+            "$ref": "#/components/schemas/FreeSpaceResp",
+            "description": "Total and available space on the disk partition containing the\nmetadata directory",
+            "nullable": true
           },
           "nodeId": {
             "type": "string"
           },
+          "role": {
+            "$ref": "#/components/schemas/NodeAssignedRole",
+            "description": "Role assigned to this node in the current cluster layout",
+            "nullable": true
+          },
           "rustVersion": {
-            "type": "string"
+            "type": "string",
+            "description": "`rustc` version with which this garage release was compiled"
           }
         }
       },
@@ -3013,8 +3467,22 @@
           "freeform"
         ],
         "properties": {
+          "blockManagerStats": {
+            "$ref": "#/components/schemas/NodeBlockManagerStats",
+            "description": "block manager statistics",
+            "nullable": true
+          },
           "freeform": {
-            "type": "string"
+            "type": "string",
+            "description": "node statistics as a free-form string, kept for compatibility with nodes\nrunning older v2.x versions of garage"
+          },
+          "tableStats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NodeTableStats"
+            },
+            "description": "metadata table statistics",
+            "nullable": true
           }
         }
       },
@@ -3312,24 +3780,68 @@
                 "dbEngine"
               ],
               "properties": {
+                "addr": {
+                  "type": "string",
+                  "description": "Socket address used by other nodes to connect to this node for RPC",
+                  "nullable": true
+                },
+                "connectionParameters": {
+                  "$ref": "#/components/schemas/ConnectionParameters",
+                  "description": "Connection parameters for S3 and K2V clients",
+                  "nullable": true
+                },
+                "dataPartition": {
+                  "$ref": "#/components/schemas/FreeSpaceResp",
+                  "description": "Total and available space on the disk partition(s) containing the data\ndirectory(ies)",
+                  "nullable": true
+                },
                 "dbEngine": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "Database engine used for metadata"
+                },
+                "draining": {
+                  "type": "boolean",
+                  "description": "Whether this node is part of an older layout version and is draining data.",
+                  "nullable": true
                 },
                 "garageFeatures": {
                   "type": "array",
                   "items": {
                     "type": "string"
                   },
+                  "description": "Build-time features enabled for this garage release",
                   "nullable": true
                 },
                 "garageVersion": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "Garage version running on this node"
+                },
+                "hostname": {
+                  "type": "string",
+                  "description": "Hostname of this node",
+                  "nullable": true
+                },
+                "isUp": {
+                  "type": "boolean",
+                  "description": "Whether this node is connected in the cluster",
+                  "nullable": true
+                },
+                "metadataPartition": {
+                  "$ref": "#/components/schemas/FreeSpaceResp",
+                  "description": "Total and available space on the disk partition containing the\nmetadata directory",
+                  "nullable": true
                 },
                 "nodeId": {
                   "type": "string"
                 },
+                "role": {
+                  "$ref": "#/components/schemas/NodeAssignedRole",
+                  "description": "Role assigned to this node in the current cluster layout",
+                  "nullable": true
+                },
                 "rustVersion": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "`rustc` version with which this garage release was compiled"
                 }
               }
             },
@@ -3365,8 +3877,22 @@
                 "freeform"
               ],
               "properties": {
+                "blockManagerStats": {
+                  "$ref": "#/components/schemas/NodeBlockManagerStats",
+                  "description": "block manager statistics",
+                  "nullable": true
+                },
                 "freeform": {
-                  "type": "string"
+                  "type": "string",
+                  "description": "node statistics as a free-form string, kept for compatibility with nodes\nrunning older v2.x versions of garage"
+                },
+                "tableStats": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NodeTableStats"
+                  },
+                  "description": "metadata table statistics",
+                  "nullable": true
                 }
               }
             },
@@ -3703,6 +4229,34 @@
           }
         }
       },
+      "NodeBlockManagerStats": {
+        "type": "object",
+        "required": [
+          "rcEntries",
+          "resyncQueueLen",
+          "resyncErrors"
+        ],
+        "properties": {
+          "rcEntries": {
+            "type": "integer",
+            "format": "int64",
+            "description": "number of reference counter entries",
+            "minimum": 0
+          },
+          "resyncErrors": {
+            "type": "integer",
+            "format": "int64",
+            "description": "number of blocks with resync errors",
+            "minimum": 0
+          },
+          "resyncQueueLen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "number of blocks in the resync queue",
+            "minimum": 0
+          }
+        }
+      },
       "NodeResp": {
         "type": "object",
         "required": [
@@ -3753,6 +4307,13 @@
           "metadataPartition": {
             "$ref": "#/components/schemas/FreeSpaceResp",
             "description": "Total and available space on the disk partition containing the\nmetadata directory",
+            "nullable": true
+          },
+          "resyncQueueLen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Approximate number of blocks waiting in the resync queue on this node",
+            "minimum": 0,
             "nullable": true
           },
           "role": {
@@ -3840,6 +4401,53 @@
           }
         ]
       },
+      "NodeTableStats": {
+        "type": "object",
+        "required": [
+          "tableName",
+          "items",
+          "merkleItems",
+          "merkleQueueLen",
+          "insertQueueLen",
+          "gcQueueLen"
+        ],
+        "properties": {
+          "gcQueueLen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "number of items in the garbage collection queue",
+            "minimum": 0
+          },
+          "insertQueueLen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "number of items in the remote insert queue",
+            "minimum": 0
+          },
+          "items": {
+            "type": "integer",
+            "format": "int64",
+            "description": "number of items stored in metadata table",
+            "minimum": 0
+          },
+          "merkleItems": {
+            "type": "integer",
+            "format": "int64",
+            "description": "size of the merkle tree representing all items in the table",
+            "minimum": 0
+          },
+          "merkleQueueLen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "number of items in the merkle tree update queue",
+            "minimum": 0
+          },
+          "tableName": {
+            "type": "string",
+            "description": "name of metadata table"
+          }
+        }
+      },
       "NodeUpdateTrackers": {
         "type": "object",
         "required": [
@@ -3896,6 +4504,11 @@
               "newLayout": {
                 "$ref": "#/components/schemas/GetClusterLayoutResponse",
                 "description": "Details about the new cluster layout"
+              },
+              "statistics": {
+                "$ref": "#/components/schemas/ComputationStat",
+                "description": "Structured statistics about the layout computation",
+                "nullable": true
               }
             }
           }
@@ -4008,7 +4621,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Scope of the admin API token, a list of admin endpoint names (such as\n`GetClusterStatus`, etc), or the special value `*` to allow all\nadmin endpoints. **WARNING:** Granting a scope of `CreateAdminToken` or\n`UpdateAdminToken` trivially allows for privilege escalation, and is thus\nfunctionnally equivalent to granting a scope of `*`.",
+            "description": "Scope of the admin API token, a list of admin endpoint names (such as\n`GetClusterStatus`, etc), or the special value `*` to allow all\nadmin endpoints. **WARNING:** Granting a scope of `CreateAdminToken` or\n`UpdateAdminToken` trivially allows for privilege escalation, and is thus\nfunctionally equivalent to granting a scope of `*`.",
             "nullable": true
           }
         }
@@ -4019,6 +4632,20 @@
       "UpdateBucketRequestBody": {
         "type": "object",
         "properties": {
+          "corsRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/cors.Rule"
+            },
+            "nullable": true
+          },
+          "lifecycleRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/lifecycle.Rule"
+            },
+            "nullable": true
+          },
           "quotas": {
             "$ref": "#/components/schemas/ApiBucketQuotas",
             "nullable": true
@@ -4047,6 +4674,13 @@
           },
           "indexDocument": {
             "type": "string",
+            "nullable": true
+          },
+          "routingRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/website.RoutingRule"
+            },
             "nullable": true
           }
         }
@@ -4253,6 +4887,139 @@
             ]
           }
         ]
+      },
+      "cors.Rule": {
+        "type": "object",
+        "required": [
+          "AllowedOrigin",
+          "AllowedMethod"
+        ],
+        "properties": {
+          "AllowedHeader": {
+            "type": "array",
+            "items": {}
+          },
+          "AllowedMethod": {
+            "type": "array",
+            "items": {}
+          },
+          "AllowedOrigin": {
+            "type": "array",
+            "items": {}
+          },
+          "ExposeHeader": {
+            "type": "array",
+            "items": {}
+          },
+          "ID": {},
+          "MaxAgeSeconds": {
+            "$ref": "#/components/schemas/xml.IntValue",
+            "nullable": true
+          }
+        }
+      },
+      "lifecycle.AbortIncompleteMpu": {
+        "type": "object",
+        "required": [
+          "DaysAfterInitiation"
+        ],
+        "properties": {
+          "DaysAfterInitiation": {
+            "$ref": "#/components/schemas/xml.IntValue"
+          }
+        }
+      },
+      "lifecycle.Expiration": {
+        "type": "object",
+        "properties": {
+          "Date": {},
+          "Days": {
+            "$ref": "#/components/schemas/xml.IntValue",
+            "nullable": true
+          }
+        }
+      },
+      "lifecycle.Filter": {
+        "type": "object",
+        "properties": {
+          "And": {
+            "$ref": "#/components/schemas/lifecycle.Filter",
+            "nullable": true
+          },
+          "ObjectSizeGreaterThan": {
+            "$ref": "#/components/schemas/xml.IntValue",
+            "nullable": true
+          },
+          "ObjectSizeLessThan": {
+            "$ref": "#/components/schemas/xml.IntValue",
+            "nullable": true
+          },
+          "Prefix": {}
+        }
+      },
+      "lifecycle.Rule": {
+        "type": "object",
+        "required": [
+          "Status"
+        ],
+        "properties": {
+          "AbortIncompleteMultipartUpload": {
+            "$ref": "#/components/schemas/lifecycle.AbortIncompleteMpu",
+            "nullable": true
+          },
+          "Expiration": {
+            "$ref": "#/components/schemas/lifecycle.Expiration",
+            "nullable": true
+          },
+          "Filter": {
+            "$ref": "#/components/schemas/lifecycle.Filter",
+            "nullable": true
+          },
+          "ID": {},
+          "Status": {}
+        }
+      },
+      "website.Condition": {
+        "type": "object",
+        "properties": {
+          "HttpErrorCodeReturnedEquals": {
+            "$ref": "#/components/schemas/xml.IntValue",
+            "nullable": true
+          },
+          "KeyPrefixEquals": {}
+        }
+      },
+      "website.Redirect": {
+        "type": "object",
+        "properties": {
+          "HostName": {},
+          "HttpRedirectCode": {
+            "$ref": "#/components/schemas/xml.IntValue",
+            "nullable": true
+          },
+          "Protocol": {},
+          "ReplaceKeyPrefixWith": {},
+          "ReplaceKeyWith": {}
+        }
+      },
+      "website.RoutingRule": {
+        "type": "object",
+        "required": [
+          "Redirect"
+        ],
+        "properties": {
+          "Condition": {
+            "$ref": "#/components/schemas/website.Condition",
+            "nullable": true
+          },
+          "Redirect": {
+            "$ref": "#/components/schemas/website.Redirect"
+          }
+        }
+      },
+      "xml.IntValue": {
+        "type": "integer",
+        "format": "int64"
       }
     },
     "securitySchemes": {
