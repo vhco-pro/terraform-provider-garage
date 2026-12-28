@@ -1,0 +1,131 @@
+---
+status: in-progress
+status_description: "Implementing the accepted resource with local verification."
+branch: feat/garage-write-only-key
+issue: https://github.com/vhco-pro/terraform-provider-garage/issues/16
+goal: "Provision a predefined Garage access key from Vault ephemeral values without storing its secret in Terraform or OpenTofu artifacts."
+covers:
+  - internal/provider/
+  - internal/garage/
+  - docs/resources/
+  - examples/resources/
+  - testdata/
+  - Makefile
+---
+
+# Plan: Provision a Garage key with write-only credentials
+
+## Context
+
+### Owner summary
+
+People already store Garage key pairs in Vault. Both CLI engines reject using Vault ephemeral values with the existing `garage_key` arguments because those arguments can end up in state. An opt-in `garage_key_write_only` resource would let Terraform and OpenTofu send the pair to Garage during creation. Garage would return the same key ID as a normal output for permission grants. The ID is a durable resource identifier. The secret would remain available from the original secret store.
+
+The existing key resource and its state would continue to work as they do today. The new resource would own the key it provisions. Assign each ID to one provisioner per cluster. Destroying the resource would delete the key and retire that ID on the cluster. Recover or rotate with a new pair and move the grants before removing a working key.
+
+The credential-bearing request would use verified HTTPS for remote Garage endpoints and would reject redirects. Literal loopback HTTP would remain available for the disposable test cluster. The resource would adopt Garage's effective name when no name is supplied.
+
+This proposal requires Terraform 1.11 or later or OpenTofu 1.11 or later for the write-only resource. The verification will run against disposable Garage with both CLIs through a local Make target. We already reproduced the validation failure on the existing resource. The proposed resource and its state guarantees still need implementation and proof.
+
+### Background
+
+[The Vault request](https://github.com/DarkMukke/terraform-provider-garage/issues/6) passes both parts of the pair from an ephemeral Vault value. The existing provider rejected the equivalent ephemeral-variable configuration in Terraform 1.17.2 and OpenTofu 1.13.9 during the migration investigation. The old schema marks the secret sensitive and stores it in state (internal/provider/resource_key.go:68 and 82). Refresh requests the secret by default (internal/provider/resource_key.go:256).
+
+Keeping the secret in a conventional variable lets the current resource work but puts it in state. Since state readers and saved plans can outlive a Vault lease, the opt-in write-only resource is preferable for projects that need an ephemeral input path.
+
+## Scope
+
+- Accept a Garage key ID and secret from Vault ephemeral inputs. Support a managed name and a durable non-secret ID for the existing permission resource.
+- Cover creation, refresh, a name update, deletion and repeated plans on both CLIs. Keep the existing resource schemas and legacy behavior.
+- Reuse the current Admin API client. Garage owns the key, Vault owns the input, and the CLI owns state and resource lifecycle.
+- Provide local checks and a Vault example. Automatic key rotation, converting a legacy state entry to write-only in place, and Terraform CLI import of existing keys are outside this scope.
+
+## Design
+
+Add `garage_key_write_only` with `access_key_id_wo` and `secret_access_key_wo` as required sensitive write-only inputs, an optional computed name and computed `id`. Read the inputs from the current configuration during create, validate them before a write, and use Garage's existing ImportKey call to provision a new predefined pair. Store only the returned ID and effective name. Garage 2.6.0 returns `Imported key` when the request omits a name. The write-only fields stay null in state and plan, and provider-private fields carry no secret. An ID read from a Vault entry is intentionally durable once Garage reports the key. Both CLI engines support this contract starting in 1.11.
+
+Request the key by ID without the secret during refresh. Use the existing name update and delete endpoints. Re-read state by the known ID after updating, and remove state only on a confirmed 404. Treat deletion of a missing key as converged. The new resource does not request the secret or call ImportKey during refresh, update or deletion.
+
+Use verified HTTPS for remote endpoints and allow plaintext only for literal loopback IPs. Refuse redirects for the credential-bearing request, including statuses 307 and 308. Keep the existing transport behavior for the legacy key resource. Redact request values and server bodies from failure diagnostics.
+
+Return a redacted diagnostic on an ambiguous create response. Do not retry the write automatically or adopt an occupied key. If Garage created the key before the response was lost, inspect the ID through the admin tools before deciding how to recover. A sequential replay must fail while the first key remains usable. Garage 2.6.0 checks for an occupied ID before writing, with separate operations. Assign one provisioner per cluster and key ID. State locking only coordinates operations against the same state and cannot protect separate states racing to create one key.
+
+Require the secret source to be available for provisioning. If Vault is unavailable, the operator can recover the pair from an approved backup and supply it through ephemeral variables. Existing key access stays available while a plan cannot evaluate its Vault expression. Garage retains a deleted ID and rejects recreating the same pair. After out-of-band deletion, recover with a fresh ID and secret and restore the grants. Changing just a write-only value does not rotate a managed key. For planned rotation, provision a second resource with a different ID, verify the grant and consumer access, then remove the first key. Keep the new resource on its original provider version during a rollback until its state is deliberately moved or removed. A provider binary that predates the new resource cannot manage that state.
+
+## Acceptance Criteria
+
+- [ ] AC-01: Terraform and OpenTofu create the predefined key with ephemeral variables and the Vault KV example, and store Garage's effective name when omitted. The durable ID matches the Garage key. A grant that uses that ID permits a private S3 operation.
+- [ ] AC-02: The secret is absent from saved plans, state, provider-private data and diagnostics after creation, refresh and a name update. Apply uses the current ephemeral input. Two final plans propose zero changes.
+- [ ] AC-03: Invalid pairs, a remote plaintext endpoint, redirects, an occupied ID and a lost response do not let the write-only credential reach an unintended destination or alter an existing key. Deleting a missing managed key converges. Recovery after out-of-band deletion succeeds with a fresh pair and restored grants.
+- [ ] AC-04: Existing configured, generated and imported `garage_key` instances behave as before. Documentation covers supported versions, destruction and rotation.
+
+## Test Plan
+
+| Criterion | Proof |
+| --- | --- |
+| AC-01 | Local Make check on Terraform 1.17.2 and OpenTofu 1.13.9 with disposable Garage 2.6.0. Use generated ephemeral values and a test Vault KV secret. Apply without a name and confirm Garage's default. Bind a private bucket grant through the computed ID. Read or write an object through that grant. |
+| AC-02 | Search saved-plan entries, the JSON plan, raw local state, decoded provider-private data and captured diagnostics for the unique synthetic secret. Apply a saved plan with the current ephemeral input and verify access with that pair. Run refresh, update the name and run two detailed-exit-code plans on each CLI. Verify the request never sets ShowSecretKey in a focused transport test. |
+| AC-03 | Use local Admin API fixtures for bad input, a deliberately dropped create response and redirect rejection. Prove a plaintext remote endpoint fails without a request and that the redirected destination receives no request. In Garage 2.6.0 try a second resource with the first ID and a different secret, then verify the first still works. Delete a test key out of band, verify the original pair cannot be reapplied, and recover with a new pair and grant. Also check provider deletion against an already-missing key. |
+| AC-04 | Run existing key acceptance tests locally and compare legacy schema and state to the base. Generate and check the Registry reference and exercise the examples. |
+
+## Tasks
+
+- [ ] T1 `internal/garage/client.go`, `internal/garage/client_test.go` - scoped transport accepts verified HTTPS or literal loopback HTTP and rejects redirects, with local transport tests (AC-02, AC-03)
+- [ ] T2 `internal/provider/provider.go`, `internal/provider/resource_key_write_only.go`, `internal/provider/resource_key_write_only_test.go` - new resource provisions with write-only values, maintains name and durable ID, and handles errors without exposing credentials (AC-01, AC-02, AC-03, AC-04)
+- [ ] T3 `Makefile`, `testdata/check_write_only_key.py`, `examples/resources/garage_key_write_only/resource.tf`, `docs/resources/key_write_only.md` - local Vault and Garage rehearsal checks both CLIs and generated reference describes provisioning, deletion and recovery (AC-01, AC-02, AC-03, AC-04)
+
+## Open Questions
+
+None.
+
+## Review Log
+
+| Date | Review | Kind | Commit | Model | Isolation | Outcome |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-28 | R-1 | spec | `1b00c4229e295dac6238f0109ce14d2ab64f4d64` | unknown | procedural | Five advisory findings |
+| 2026-12-28 | R-1 | spec | `4101da855b4943fe07da15d6187cfb10c99c4c99` | n/a | n/a | accepted by owner |
+
+### R-1
+
+FINDING: F-01
+KIND: factual
+SEVERITY: should-fix
+WHERE: Scope line 37, Design lines 42–46, AC-02 and AC-03
+EVIDENCE: Reusing the client leaves a path for the Vault secret to leave the configured endpoint. The client follows redirects by default (`internal/garage/client.go:65–76`) and `ImportKey` builds a replayable request body (`internal/garage/client.gen.go:4992–5028`). Go can retain that body through a 307 or 308. Redacting diagnostics does not protect the request in transit. [Go HTTP client behavior](https://pkg.go.dev/net/http#Client.Do)
+PROPOSAL: Require verified HTTPS for remote write-only requests, permit loopback HTTP for the disposable fixture, and reject redirects on the credential-bearing path. Add local transport checks for that behavior while preserving the legacy resource contract.
+
+FINDING: F-02
+KIND: factual
+SEVERITY: should-fix
+WHERE: Design line 46, AC-03 and its Test Plan row
+EVIDENCE: Garage v2.6.0 reads the ID and inserts the key in separate operations. Two independent states can both see an unused ID before either writes. The sequential duplicate check would pass with an implementation that lets both states record ownership, after which destroying either resource could delete the key used by the other. [Garage ImportKey implementation](https://github.com/deuxfleurs-org/garage/blob/v2.6.0/src/api/admin/key.rs#L152-L175)
+PROPOSAL: Specify one provisioner per cluster and key ID as an operational requirement unless Garage offers an atomic create guarantee. Keep the occupied-ID and lost-response checks, and state that independent state locks do not coordinate concurrent provisioning.
+
+FINDING: F-03
+KIND: factual
+SEVERITY: should-fix
+WHERE: Owner summary line 23, Design lines 44–48, AC-03 and its Test Plan row
+EVIDENCE: A disposable Garage v2.6.0 fixture returned 200 on creation and deletion, 404 on refresh after deletion, and 409 `KeyAlreadyExists` when re-creating the same pair. The planned deletion check would pass while the next ordinary apply with the same Vault pair fails.
+PROPOSAL: Document that deletion retires an ID on the same cluster. Exercise out-of-band deletion and the next apply, then verify recovery with a fresh pair and grants.
+
+FINDING: F-04
+KIND: factual
+SEVERITY: should-fix
+WHERE: AC-02 and its Test Plan row
+EVIDENCE: The proof inspects the JSON plan but does not inspect the saved plan artifact. An implementation could copy the secret into opaque provider-private plan data, such as a deferred create input, and pass the JSON plan inspection.
+PROPOSAL: Inspect the unpacked saved-plan payload and raw state for the synthetic secret, including provider-private data. Verify that apply takes the secret from the current ephemeral input.
+
+FINDING: F-05
+KIND: factual
+SEVERITY: should-fix
+WHERE: Scope line 35, Design lines 42–44, AC-01 and AC-02 and their Test Plan rows
+EVIDENCE: A disposable Garage v2.6.0 fixture returned `Imported key` when the name was omitted. The plan leaves the optional name's state semantics unspecified, and the proof can supply a name throughout. A resource that plans null and returns the server default would then fail only for users who omit the name. The current proof also allows an S3 operation that does not require the named bucket grant.
+PROPOSAL: Specify how an omitted name takes Garage's effective value and cover create without a name before checking a name update against Garage. Bind the test grant through the computed `id` and use an S3 operation that requires that grant.
+
+## Sources
+
+- [Terraform write-only arguments](https://developer.hashicorp.com/terraform/plugin/framework/resources/write-only-arguments) explains CLI version support and retrieval from configuration.
+- [OpenTofu write-only attributes](https://opentofu.org/docs/language/ephemerality/write-only-attributes/) describes supported versions and state behavior.
+- [Garage Admin API specification](https://garagehq.deuxfleurs.fr/api/garage-admin-v2.json) documents the existing key operations.
+- [Garage 2.6.0 ImportKey implementation](https://github.com/deuxfleurs-org/garage/blob/v2.6.0/src/api/admin/key.rs#L152-L175) shows the separate duplicate check and write. The local review fixture confirmed the default name and rejection of a retired ID.
+- [Go HTTP request redirects](https://pkg.go.dev/net/http#Client.Do) explain why the credential-bearing client must reject redirects.
