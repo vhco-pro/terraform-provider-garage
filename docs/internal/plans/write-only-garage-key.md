@@ -55,13 +55,13 @@ Require the secret source to be available for provisioning. If Vault is unavaila
 ## Acceptance Criteria
 
 - [x] AC-01: Terraform and OpenTofu create the predefined key with ephemeral variables and the Vault KV example, and store Garage's effective name when omitted. The durable ID matches the Garage key. A grant that uses that ID permits a private S3 operation.
-  - Evidence: `make test-write-only-key` passed against native Garage 2.6.0 and Vault 1.21.1. Both input paths stored the default name and expected ID and wrote and read an object through a private bucket grant.
+      Evidence: `make test-write-only-key` passed against native Garage 2.6.0 and Vault 1.21.1. Both input paths stored the default name and expected ID and wrote and read an object through a private bucket grant.
 - [x] AC-02: The secret is absent from saved plans, state, provider-private data and diagnostics after creation, refresh and a name update. Apply uses the current ephemeral input. Two final plans propose zero changes.
-  - Evidence: The Make rehearsal found neither synthetic secret in the plan entries, state or captured diagnostics. It changed both inputs after saving the plan and validated S3 access with the apply-time pairs. Name update, refresh and two no-op plans passed for both CLIs. The Go refresh test verified the API request omits the secret flag.
+      Evidence: The Make rehearsal found neither synthetic secret in the plan entries, state or captured diagnostics. It changed both inputs after saving the plan and validated S3 access with the apply-time pairs. Name update, refresh and two no-op plans passed for both CLIs. The Go refresh test verified the API request omits the secret flag.
 - [x] AC-03: Invalid pairs, a remote plaintext endpoint, redirects, an occupied ID and a lost response do not let the write-only credential reach an unintended destination or alter an existing key. Deleting a missing managed key converges. Recovery after out-of-band deletion succeeds with a fresh pair and restored grants.
-  - Evidence: Local Go tests blocked remote HTTP, untrusted TLS and redirect destinations and observed one request for a lost response. In the Make rehearsal, invalid and occupied pairs failed safely and the original pair still read the bucket. A deleted ID was rejected. A fresh pair restored private object access, and deleting an already-missing key completed.
+      Evidence: Local Go tests blocked remote HTTP, untrusted TLS and redirect destinations and observed one request for a lost response. In the Make rehearsal, invalid and occupied pairs failed safely and the original pair still read the bucket. A deleted ID was rejected. A fresh pair restored private object access, and deleting an already-missing key completed.
 - [x] AC-04: Existing configured, generated and imported `garage_key` instances behave as before. Documentation covers supported versions, destruction and rotation.
-  - Evidence: `make testacc` passed 64 top-level tests, including 35 acceptance tests, with the built-in static-token skip. Terraform and OpenTofu both reported identical schemas for the six existing resources and ten data sources. The pinned documentation generator and validator passed.
+      Evidence: `make testacc` passed 64 top-level tests, including 35 acceptance tests, with the built-in static-token skip. Terraform and OpenTofu both reported identical schemas for the six existing resources and ten data sources. The pinned documentation generator and validator passed.
 
 ## Test Plan
 
