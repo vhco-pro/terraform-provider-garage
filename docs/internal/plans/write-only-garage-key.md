@@ -92,6 +92,7 @@ None.
 | 2026-12-28 | R-1 | spec | `1b00c4229e295dac6238f0109ce14d2ab64f4d64` | unknown | procedural | Five advisory findings |
 | 2026-12-28 | R-1 | spec | `4101da855b4943fe07da15d6187cfb10c99c4c99` | n/a | n/a | accepted by owner |
 | 2026-12-28 | R-2 | implementation | `ae928d4ecfdf22648fece68544a158cc4248415d` | unknown | procedural | Four criteria met |
+| 2026-12-28 | R-3 | implementation | `1ebd4300e0754bfd81d78685ce04855797400032` | unknown | procedural | Four criteria met after resolving the Makefile merge conflict |
 
 ### R-1
 
@@ -149,6 +150,26 @@ EVIDENCE: Local unit tests blocked a remote HTTP endpoint and 307 and 308 redire
 CRITERION: AC-04 Existing configured, generated and imported `garage_key` instances behave as before. Documentation covers supported versions, destruction and rotation.
 VERDICT: met
 EVIDENCE: Terraform and OpenTofu matched the exact claim base for configured legacy key provisioning and no-op plans, and returned identical schemas for the six existing resources and ten data sources. Local `make testacc` passed 35 acceptance tests, including legacy generate, update and import, with one built-in static-token skip. `make test` and `make lint` passed. `make docs` reproduced the committed Registry page byte for byte, and `make docs-validate` passed. The page covers supported versions, ID retirement on destruction, and rotation with a fresh pair and grant changes.
+
+### R-3
+
+TARGET: 1ebd4300e0754bfd81d78685ce04855797400032
+
+CRITERION: AC-01 Terraform and OpenTofu create the predefined key with ephemeral variables and the Vault KV example, and store Garage's effective name when omitted. The durable ID matches the Garage key. A grant that uses that ID permits a private S3 operation.
+VERDICT: met
+EVIDENCE: `make test-write-only-key` passed on Terraform 1.17.2 and 1.11.4 and OpenTofu 1.13.9 and 1.11.7 against local Garage 2.6.0 and Vault 1.21.1. Both input paths stored the expected ID and Garage's default name and wrote and read an object through the private bucket grant. A separate local run also passed with the committed Vault KV example in Terraform and OpenTofu.
+
+CRITERION: AC-02 The secret is absent from saved plans, state, provider-private data and diagnostics after creation, refresh and a name update. Apply uses the current ephemeral input. Two final plans propose zero changes.
+VERDICT: met
+EVIDENCE: The local rehearsal changed the input secret after saving the plan and used the apply-time pair for S3 access. It checked the saved-plan payloads, state and backup, including decoded private fields, and captured diagnostics for both synthetic secrets. Refresh, name update, and two subsequent zero-change plans per input path passed on both CLIs. The race-enabled unit suite verified that refresh never asks Garage for the secret.
+
+CRITERION: AC-03 Invalid pairs, a remote plaintext endpoint, redirects, an occupied ID and a lost response do not let the write-only credential reach an unintended destination or alter an existing key. Deleting a missing managed key converges. Recovery after out-of-band deletion succeeds with a fresh pair and restored grants.
+VERDICT: met
+EVIDENCE: `make test` passed focused checks for remote HTTP, untrusted TLS, 307 and 308 redirects with zero requests at the redirected endpoint, and an ambiguous response with one write attempt and no state adoption. The native Garage rehearsal rejected an invalid pair and an occupied ID while the original key retained private S3 access. It rejected reusing a retired ID, restored access with a fresh pair and grant, and converged when destroying an already-missing key.
+
+CRITERION: AC-04 Existing configured, generated and imported `garage_key` instances behave as before. Documentation covers supported versions, destruction and rotation.
+VERDICT: met
+EVIDENCE: Configured legacy key provisioning and no-op plans matched the exact current-main parent in Terraform and OpenTofu, as did six legacy resource schemas and ten data-source schemas. `make testacc` passed 35 acceptance tests, including key generation and import, with one built-in static-token skip. `make test-migration` passed on both CLIs with zero-change plans and the original key reading the original object. `make lint` passed. `make docs` reproduced the committed Registry page byte for byte, and `make docs-validate` passed.
 
 ## Sources
 
