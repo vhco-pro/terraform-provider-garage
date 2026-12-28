@@ -91,6 +91,7 @@ None.
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 | R-1 | spec | `1b00c4229e295dac6238f0109ce14d2ab64f4d64` | unknown | procedural | Five advisory findings |
 | 2026-12-28 | R-1 | spec | `4101da855b4943fe07da15d6187cfb10c99c4c99` | n/a | n/a | accepted by owner |
+| 2026-12-28 | R-2 | implementation | `ae928d4ecfdf22648fece68544a158cc4248415d` | unknown | procedural | Four criteria met |
 
 ### R-1
 
@@ -128,6 +129,26 @@ SEVERITY: should-fix
 WHERE: Scope line 35, Design lines 42–44, AC-01 and AC-02 and their Test Plan rows
 EVIDENCE: A disposable Garage v2.6.0 fixture returned `Imported key` when the name was omitted. The plan leaves the optional name's state semantics unspecified, and the proof can supply a name throughout. A resource that plans null and returns the server default would then fail only for users who omit the name. The current proof also allows an S3 operation that does not require the named bucket grant.
 PROPOSAL: Specify how an omitted name takes Garage's effective value and cover create without a name before checking a name update against Garage. Bind the test grant through the computed `id` and use an S3 operation that requires that grant.
+
+### R-2
+
+TARGET: ae928d4ecfdf22648fece68544a158cc4248415d
+
+CRITERION: AC-01 Terraform and OpenTofu create the predefined key with ephemeral variables and the Vault KV example, and store Garage's effective name when omitted. The durable ID matches the Garage key. A grant that uses that ID permits a private S3 operation.
+VERDICT: met
+EVIDENCE: `make test-write-only-key` passed on Terraform 1.17.2 and OpenTofu 1.13.9 against local Garage 2.6.0 and Vault 1.21.1. Both input paths stored the expected key ID and effective name and wrote and read an object using the private bucket grant. A separate local run also exercised the committed Vault KV example on both CLIs.
+
+CRITERION: AC-02 The secret is absent from saved plans, state, provider-private data and diagnostics after creation, refresh and a name update. Apply uses the current ephemeral input. Two final plans propose zero changes.
+VERDICT: met
+EVIDENCE: The local rehearsal changed the input secret after saving the plan and validated S3 access with the apply-time secret for both CLIs. It checked the saved plan payloads, state and backup, including decoded private fields, and captured diagnostics for both synthetic secrets. Refresh and name update passed, as did two subsequent zero-change plans per input path. The unit test verified that refresh never asks Garage for the secret.
+
+CRITERION: AC-03 Invalid pairs, a remote plaintext endpoint, redirects, an occupied ID and a lost response do not let the write-only credential reach an unintended destination or alter an existing key. Deleting a missing managed key converges. Recovery after out-of-band deletion succeeds with a fresh pair and restored grants.
+VERDICT: met
+EVIDENCE: Local unit tests blocked a remote HTTP endpoint and 307 and 308 redirects before the destination received credentials. The simulated lost response produced one write attempt with no retry and no state adoption. The local Garage rehearsal rejected an invalid pair and an occupied ID while the original credential retained private S3 access. It rejected reusing a retired ID, restored access with a fresh pair and grant, and converged when destroying an already-missing key.
+
+CRITERION: AC-04 Existing configured, generated and imported `garage_key` instances behave as before. Documentation covers supported versions, destruction and rotation.
+VERDICT: met
+EVIDENCE: Terraform and OpenTofu matched the exact claim base for configured legacy key provisioning and no-op plans, and returned identical schemas for the six existing resources and ten data sources. Local `make testacc` passed 35 acceptance tests, including legacy generate, update and import, with one built-in static-token skip. `make test` and `make lint` passed. `make docs` reproduced the committed Registry page byte for byte, and `make docs-validate` passed. The page covers supported versions, ID retirement on destruction, and rotation with a fresh pair and grant changes.
 
 ## Sources
 
