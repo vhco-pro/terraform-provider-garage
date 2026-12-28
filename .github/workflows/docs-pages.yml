@@ -1,0 +1,26 @@
+name: Documentation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/**
+      - site/**
+      - .github/workflows/docs-pages.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: docs-pages
+  cancel-in-progress: false
+
+jobs:
+  pages:
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: vhco-pro/gh-release-workflow/.github/workflows/docs-pages.yml@9338320f27b2d9269765a9206d3cfa3accec773e # v0.2.0
+    with:
+      deploy: true
