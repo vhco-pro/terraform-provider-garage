@@ -54,10 +54,14 @@ Require the secret source to be available for provisioning. If Vault is unavaila
 
 ## Acceptance Criteria
 
-- [ ] AC-01: Terraform and OpenTofu create the predefined key with ephemeral variables and the Vault KV example, and store Garage's effective name when omitted. The durable ID matches the Garage key. A grant that uses that ID permits a private S3 operation.
-- [ ] AC-02: The secret is absent from saved plans, state, provider-private data and diagnostics after creation, refresh and a name update. Apply uses the current ephemeral input. Two final plans propose zero changes.
-- [ ] AC-03: Invalid pairs, a remote plaintext endpoint, redirects, an occupied ID and a lost response do not let the write-only credential reach an unintended destination or alter an existing key. Deleting a missing managed key converges. Recovery after out-of-band deletion succeeds with a fresh pair and restored grants.
-- [ ] AC-04: Existing configured, generated and imported `garage_key` instances behave as before. Documentation covers supported versions, destruction and rotation.
+- [x] AC-01: Terraform and OpenTofu create the predefined key with ephemeral variables and the Vault KV example, and store Garage's effective name when omitted. The durable ID matches the Garage key. A grant that uses that ID permits a private S3 operation.
+  - Evidence: `make test-write-only-key` passed against native Garage 2.6.0 and Vault 1.21.1. Both input paths stored the default name and expected ID and wrote and read an object through a private bucket grant.
+- [x] AC-02: The secret is absent from saved plans, state, provider-private data and diagnostics after creation, refresh and a name update. Apply uses the current ephemeral input. Two final plans propose zero changes.
+  - Evidence: The Make rehearsal found neither synthetic secret in the plan entries, state or captured diagnostics. It changed both inputs after saving the plan and validated S3 access with the apply-time pairs. Name update, refresh and two no-op plans passed for both CLIs. The Go refresh test verified the API request omits the secret flag.
+- [x] AC-03: Invalid pairs, a remote plaintext endpoint, redirects, an occupied ID and a lost response do not let the write-only credential reach an unintended destination or alter an existing key. Deleting a missing managed key converges. Recovery after out-of-band deletion succeeds with a fresh pair and restored grants.
+  - Evidence: Local Go tests blocked remote HTTP, untrusted TLS and redirect destinations and observed one request for a lost response. In the Make rehearsal, invalid and occupied pairs failed safely and the original pair still read the bucket. A deleted ID was rejected. A fresh pair restored private object access, and deleting an already-missing key completed.
+- [x] AC-04: Existing configured, generated and imported `garage_key` instances behave as before. Documentation covers supported versions, destruction and rotation.
+  - Evidence: `make testacc` passed 64 top-level tests, including 35 acceptance tests, with the built-in static-token skip. Terraform and OpenTofu both reported identical schemas for the six existing resources and ten data sources. The pinned documentation generator and validator passed.
 
 ## Test Plan
 
@@ -74,7 +78,8 @@ Require the secret source to be available for provisioning. If Vault is unavaila
   - Evidence: The focused tests first failed to compile because the scoped client was missing. They passed under the race detector after the change, and `make test` passed. A remote plaintext endpoint and an untrusted HTTPS certificate were rejected. Both redirect fixtures received zero requests at the redirected destination, and legacy redirects still worked.
 - [x] T2 `internal/provider/provider.go`, `internal/provider/resource_key_write_only.go`, `internal/provider/resource_key_write_only_test.go` - new resource provisions with write-only values, maintains name and durable ID, and handles errors without exposing credentials (AC-01, AC-02, AC-03, AC-04)
   - Evidence: Schema and refresh tests first failed because the resource was missing. They passed after registration. The synthetic lost-response check saw one request and no state per create attempt. Refresh ignored the returned secret and did not ask for it. `make build`, `make lint` and `make test` passed locally.
-- [ ] T3 `Makefile`, `testdata/check_write_only_key.py`, `examples/resources/garage_key_write_only/resource.tf`, `docs/resources/key_write_only.md` - local Vault and Garage rehearsal checks both CLIs and generated reference describes provisioning, deletion and recovery (AC-01, AC-02, AC-03, AC-04)
+- [x] T3 `Makefile`, `testdata/check_write_only_key.py`, `examples/resources/garage_key_write_only/resource.tf`, `docs/resources/key_write_only.md` - local Vault and Garage rehearsal checks both CLIs and generated reference describes provisioning, deletion and recovery (AC-01, AC-02, AC-03, AC-04)
+  - Evidence: The published provider rejected both Vault ephemeral arguments in local Terraform and OpenTofu validation. The new Make target passed on Terraform 1.17.2 and 1.11.4 and OpenTofu 1.13.9 and 1.11.7. Existing acceptance, schema parity, generated documentation, lint and race-enabled tests all passed locally. No workflow changed.
 
 ## Open Questions
 
