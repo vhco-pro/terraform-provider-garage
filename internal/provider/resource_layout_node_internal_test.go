@@ -2,9 +2,13 @@ package provider
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
+	"github.com/vhco-pro/terraform-provider-garage/internal/garage"
 )
 
 // TestBuildRoleChange ensures the request body sent to Garage's
@@ -102,4 +106,50 @@ func indexOf(s, sub string) int {
 		}
 	}
 	return -1
+}
+
+func TestLayoutApplyErrorDoesNotExposeResponseBody(t *testing.T) {
+	t.Parallel()
+	const canary = "diagnostic-test-value"
+
+	for _, test := range []struct {
+		name string
+		body string
+		want string
+	}{
+		{name: "unexpected error", body: canary, want: "500"},
+		{name: "replication guard", body: "smaller than the replication factor: " + canary, want: "smaller than the replication factor"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			routes := http.NewServeMux()
+			routes.HandleFunc("/v2/GetClusterLayout", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if _, err := w.Write([]byte("{\"version\":7}")); err != nil {
+					t.Error(err)
+				}
+			})
+			routes.HandleFunc("/v2/UpdateClusterLayout", func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			})
+			routes.HandleFunc("/v2/ApplyClusterLayout", func(w http.ResponseWriter, req *http.Request) {
+				http.Error(w, test.body, http.StatusInternalServerError)
+			})
+			server := httptest.NewServer(routes)
+			t.Cleanup(server.Close)
+
+			client, err := garage.NewGarageClient(server.URL, "local-test-token")
+			if err != nil {
+				t.Fatal(err)
+			}
+			resource := &LayoutNodeResource{client: client}
+			_, err = resource.stageAndApply(t.Context(), strings.Repeat("a", 64), "", types.Int64Null(), nil, true)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("layout error = %v, want %q", err, test.want)
+			}
+			if strings.Contains(err.Error(), canary) {
+				t.Fatal("layout error contains a value from the response body")
+			}
+		})
+	}
 }

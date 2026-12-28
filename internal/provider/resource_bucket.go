@@ -171,7 +171,7 @@ func (r *BucketResource) Create(ctx context.Context, req resource.CreateRequest,
 	}
 	if createResp.JSON200 == nil {
 		resp.Diagnostics.AddError("Error creating bucket",
-			fmt.Sprintf("unexpected status: %s, body: %s", createResp.Status(), string(createResp.Body)))
+			fmt.Sprintf("unexpected HTTP status %d", createResp.StatusCode()))
 		return
 	}
 
@@ -351,7 +351,7 @@ func (r *BucketResource) Delete(ctx context.Context, req resource.DeleteRequest,
 			"Bucket is not empty. Delete all objects before destroying the bucket resource.")
 	default:
 		resp.Diagnostics.AddError("Error deleting bucket",
-			fmt.Sprintf("unexpected status: %s, body: %s", deleteResp.Status(), string(deleteResp.Body)))
+			fmt.Sprintf("unexpected HTTP status %d", deleteResp.StatusCode()))
 	}
 }
 

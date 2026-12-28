@@ -154,7 +154,7 @@ func (r *BucketAliasResource) Create(ctx context.Context, req resource.CreateReq
 	}
 	if addResp.JSON200 == nil {
 		resp.Diagnostics.AddError("Error adding bucket alias",
-			fmt.Sprintf("unexpected status: %s, body: %s", addResp.Status(), string(addResp.Body)))
+			fmt.Sprintf("unexpected HTTP status %d", addResp.StatusCode()))
 		return
 	}
 
