@@ -1,6 +1,7 @@
 ---
-status: planned
-status_description: "Accepted by the owner at 6211e5a."
+status: in-progress
+branch: feat/garage-bucket-cors
+status_description: "Implementation claimed with local Make verification."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/8
 goal: "Manage Garage bucket CORS rules in Terraform without changing externally managed rules when the configuration omits them."
 covers:
