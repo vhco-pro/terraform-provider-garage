@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: complete
 branch: feat/garage-bucket-lifecycle
-status_description: "Implementing and testing lifecycle rules on the feature branch."
+status_description: "Lifecycle behavior passed local Make verification and independent implementation review."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/9
 goal: "Manage object expiration and incomplete multipart upload cleanup on a Garage bucket without disturbing lifecycle rules that Terraform does not own."
 covers:
