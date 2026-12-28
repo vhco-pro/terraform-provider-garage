@@ -1,6 +1,7 @@
 ---
-status: planned
-status_description: "Owner accepted the lifecycle design at 878809a."
+status: in-progress
+branch: feat/garage-bucket-lifecycle
+status_description: "Implementing and testing lifecycle rules on the feature branch."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/9
 goal: "Manage object expiration and incomplete multipart upload cleanup on a Garage bucket without disturbing lifecycle rules that Terraform does not own."
 covers:
