@@ -19,7 +19,25 @@ the error handling. The normal Go build, lint and race-enabled unit suite
 passed locally. The source change leaves request generation and the existing
 replication-floor warning behavior intact.
 
+An independent framework-level check verified all four diagnostics kept
+operation and status data and omitted the synthetic response value. A
+disposable Garage 2.6.0 last-node removal returned the replication condition
+and HTTP 500, which the provider preserves as a numeric status. The
+review found the same 13 callable advisory IDs as the base.
+
+## Reviews
+
+### R-1
+
+Target: dd32a450ab907833961cab7c024685c572c63725
+Model: unknown
+Isolation: procedural
+
+```text
+NO FINDINGS
+```
+
 ## State
 
-Review pending. The repair covers raw response bodies. Retry, redirect,
-private CA and ambiguous-write handling remain in issue #12.
+Locally complete for raw response body redaction. Retry, redirect, private
+CA and ambiguous-write handling remain in issue #12.
