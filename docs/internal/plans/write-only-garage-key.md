@@ -1,6 +1,7 @@
 ---
-status: planned
-status_description: "The owner accepted the reviewed scope and local verification plan."
+status: in-progress
+status_description: "Implementing the accepted resource with local verification."
+branch: feat/garage-write-only-key
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/16
 goal: "Provision a predefined Garage access key from Vault ephemeral values without storing its secret in Terraform or OpenTofu artifacts."
 covers:
