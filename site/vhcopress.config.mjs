@@ -3,8 +3,9 @@ export default {
   root: '../docs',
   output: 'public',
   filter: (path, kind) => kind === 'directory'
-    ? ['resources', 'data-sources'].includes(path)
-    : /^(index|(?:resources|data-sources)\/[a-z_]+)\.md$/.test(path),
+    ? ['resources', 'data-sources', 'guides'].includes(path)
+    : path === 'guides/migrate_from_jkossis.md'
+      || /^(index|(?:resources|data-sources)\/[a-z_]+)\.md$/.test(path),
   transform: text => text
     .replace(/^page_title:/m, 'title:')
     // Match the IDs vhcopress's HTML sanitizer generates for the Registry anchors.

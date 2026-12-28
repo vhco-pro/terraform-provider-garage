@@ -12,6 +12,9 @@ test:
 testacc:
 	TF_ACC=1 go test ./... -v -count=1 -timeout 30m
 
+test-migration:
+	python3 testdata/check_migration.py
+
 testfilter:
 	TF_ACC=1 go test ./... -v -count=1 -run=$(FILTER)
 
@@ -28,4 +31,4 @@ docs:
 docs-validate:
 	tfplugindocs validate --provider-name garage
 
-.PHONY: build generate test testacc testfilter lint fmt docs docs-validate
+.PHONY: build generate test testacc test-migration testfilter lint fmt docs docs-validate
