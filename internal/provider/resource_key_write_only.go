@@ -62,7 +62,7 @@ Use Terraform 1.11 or OpenTofu 1.11 or later. Remote endpoints require HTTPS, an
 
 The resource stores the returned key ID for bucket grants. Assign one provisioner per key ID on the cluster.
 Destroying the resource retires the ID. To rotate or recover, provision a new pair and move its grants before
-removing a working key. Use this resource for new pairs; the Terraform import command is unsupported.`,
+removing a working key. Provision new pairs through normal apply. The Terraform import command is unsupported.`,
 		Attributes: map[string]schema.Attribute{
 			"access_key_id_wo": schema.StringAttribute{
 				Description: "Predefined access key ID. Used at creation. Garage returns the ID as the durable id attribute.",
