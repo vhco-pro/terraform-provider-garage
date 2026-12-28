@@ -296,7 +296,8 @@ type ApplyClusterLayoutResponse struct {
 
 	// Message Plain-text information about the layout computation
 	// (do not try to parse this)
-	Message []string `json:"message"`
+	Message    []string         `json:"message"`
+	Statistics *ComputationStat `json:"statistics,omitempty"`
 }
 
 // BlockError defines model for BlockError.
@@ -420,6 +421,85 @@ type ClusterLayoutVersion struct {
 // ClusterLayoutVersionStatus defines model for ClusterLayoutVersionStatus.
 type ClusterLayoutVersionStatus string
 
+// ComputationStat defines model for ComputationStat.
+type ComputationStat struct {
+	// EffectiveCapacity The final effective capacity of the cluster, accounting for replication
+	EffectiveCapacity int64 `json:"effectiveCapacity"`
+
+	// EffectiveZoneRedundancy The zone redundancy factor achieved by this layout
+	EffectiveZoneRedundancy int `json:"effectiveZoneRedundancy"`
+
+	// LowPartitionSize Warning flag indicating when partitions are very small
+	LowPartitionSize bool `json:"lowPartitionSize"`
+
+	// LowUsableCapacity Warning flag indicating that the raw node capacity could not be used
+	// effectively
+	LowUsableCapacity bool `json:"lowUsableCapacity"`
+
+	// PartitionSize The size of a partition, in bytes
+	PartitionSize int64 `json:"partitionSize"`
+
+	// PreviousPartitionSize The size of a partition, in bytes, in the previous layout
+	PreviousPartitionSize *int64 `json:"previousPartitionSize,omitempty"`
+
+	// ReplicationFactor The cluster's replication factor
+	ReplicationFactor int `json:"replicationFactor"`
+
+	// TotalCapacity The total raw capacity of nodes
+	TotalCapacity int64 `json:"totalCapacity"`
+
+	// TotalMovedPartitions The total number of partitions that will be moved to a new storage node
+	TotalMovedPartitions *int `json:"totalMovedPartitions,omitempty"`
+
+	// UsableCapacity The portion of total raw node capacity that is used by partitions
+	UsableCapacity int64 `json:"usableCapacity"`
+
+	// Zones Per-zone storage statistics
+	Zones []ComputationStatZone `json:"zones"`
+}
+
+// ComputationStatNode defines model for ComputationStatNode.
+type ComputationStatNode struct {
+	// Id The node's ID
+	Id string `json:"id"`
+
+	// NewPartitions The number of partitions that are newly replicated on this node
+	NewPartitions int `json:"newPartitions"`
+
+	// StoredPartitions The number of partitions that are replicated on this node
+	StoredPartitions int `json:"storedPartitions"`
+
+	// Tags The node's tags as defined in the layout
+	Tags []string `json:"tags"`
+
+	// TotalCapacity The node's raw capacity
+	TotalCapacity int64 `json:"totalCapacity"`
+
+	// UsableCapacity The portion of the node's raw capacity that is used by partitions it stores
+	UsableCapacity int64 `json:"usableCapacity"`
+}
+
+// ComputationStatZone defines model for ComputationStatZone.
+type ComputationStatZone struct {
+	// Name The name of the zone
+	Name string `json:"name"`
+
+	// Nodes Per-node storage statistics for nodes in this zone
+	Nodes []ComputationStatNode `json:"nodes"`
+
+	// TotalCapacity The total raw capacity of nodes in this zone
+	TotalCapacity int64 `json:"totalCapacity"`
+
+	// TotalReplicatedPartitions The total number of partition replicas in this zone
+	TotalReplicatedPartitions int `json:"totalReplicatedPartitions"`
+
+	// UniquePartitions The number of unique partitions that have at least one replica in this zone
+	UniquePartitions int `json:"uniquePartitions"`
+
+	// UsableCapacity The used portion of the raw capacity of nodes in this zones
+	UsableCapacity int64 `json:"usableCapacity"`
+}
+
 // ConnectClusterNodesRequest defines model for ConnectClusterNodesRequest.
 type ConnectClusterNodesRequest = []string
 
@@ -433,6 +513,21 @@ type ConnectNodeResponse struct {
 
 	// Success `true` if Garage managed to connect to this node
 	Success bool `json:"success"`
+}
+
+// ConnectionParameters defines model for ConnectionParameters.
+type ConnectionParameters struct {
+	// K2vEndpoint K2V endpoint URL
+	K2vEndpoint *string `json:"k2vEndpoint,omitempty"`
+
+	// Region Region parameter, put this in `$AWS_DEFAULT_REGION`
+	Region string `json:"region"`
+
+	// S3Endpoint S3 endpoint URL
+	S3Endpoint *string `json:"s3Endpoint,omitempty"`
+
+	// S3UsePathStyle whether S3 client should use path-style instead of DNS style
+	S3UsePathStyle *bool `json:"s3UsePathStyle,omitempty"`
 }
 
 // CreateAdminTokenResponse defines model for CreateAdminTokenResponse.
@@ -536,6 +631,9 @@ type GetBucketInfoResponse struct {
 	// Bytes Total number of bytes used by objects in this bucket
 	Bytes int64 `json:"bytes"`
 
+	// CorsRules CORS rules for this bucket
+	CorsRules *[]CorsRule `json:"corsRules,omitempty"`
+
 	// Created Bucket creation date
 	Created time.Time `json:"created"`
 
@@ -547,6 +645,9 @@ type GetBucketInfoResponse struct {
 
 	// Keys List of access keys that have permissions granted on this bucket
 	Keys []GetBucketInfoKey `json:"keys"`
+
+	// LifecycleRules Object lifecycle rules for this bucket
+	LifecycleRules *[]LifecycleRule `json:"lifecycleRules,omitempty"`
 
 	// Objects Number of objects in this bucket
 	Objects int64           `json:"objects"`
@@ -564,20 +665,21 @@ type GetBucketInfoResponse struct {
 	// UnfinishedUploads Number of unfinished uploads in this bucket
 	UnfinishedUploads int64 `json:"unfinishedUploads"`
 
-	// WebsiteAccess Whether website acces is enabled for this bucket
+	// WebsiteAccess Whether website access is enabled for this bucket
 	WebsiteAccess bool                          `json:"websiteAccess"`
 	WebsiteConfig *GetBucketInfoWebsiteResponse `json:"websiteConfig,omitempty"`
 }
 
 // GetBucketInfoWebsiteResponse defines model for GetBucketInfoWebsiteResponse.
 type GetBucketInfoWebsiteResponse struct {
-	ErrorDocument *string `json:"errorDocument,omitempty"`
-	IndexDocument string  `json:"indexDocument"`
+	ErrorDocument *string               `json:"errorDocument,omitempty"`
+	IndexDocument string                `json:"indexDocument"`
+	RoutingRules  *[]WebsiteRoutingRule `json:"routingRules,omitempty"`
 }
 
 // GetClusterHealthResponse defines model for GetClusterHealthResponse.
 type GetClusterHealthResponse struct {
-	// ConnectedNodes the nubmer of nodes this Garage node currently has an open connection to
+	// ConnectedNodes the number of nodes this Garage node currently has an open connection to
 	ConnectedNodes int `json:"connectedNodes"`
 
 	// KnownNodes the number of nodes this Garage node has had a TCP connection to since the daemon started
@@ -643,7 +745,30 @@ type GetClusterLayoutResponse struct {
 
 // GetClusterStatisticsResponse defines model for GetClusterStatisticsResponse.
 type GetClusterStatisticsResponse struct {
+	// BucketCount number of buckets in the cluster
+	BucketCount *int64 `json:"bucketCount,omitempty"`
+
+	// DataAvail available storage space for object data in the entire cluster, in bytes
+	DataAvail *int64 `json:"dataAvail,omitempty"`
+
+	// Freeform cluster statistics as a free-form string, kept for compatibility with nodes
+	// running older v2.x versions of garage
 	Freeform string `json:"freeform"`
+
+	// IncompleteAvailInfo true if the available storage space statistics are imprecise due to missing
+	// information of disconnected nodes. When this is the case, the actual
+	// space available in the cluster might be lower than the reported values.
+	IncompleteAvailInfo *bool `json:"incompleteAvailInfo,omitempty"`
+
+	// MetadataAvail available storage space for object metadata in the entire cluster, in bytes
+	MetadataAvail *int64 `json:"metadataAvail,omitempty"`
+
+	// TotalObjectBytes total size of objects stored in all buckets, before compression, deduplication and
+	// replication (this is NOT equivalent to actual disk usage in the cluster)
+	TotalObjectBytes *int64 `json:"totalObjectBytes,omitempty"`
+
+	// TotalObjectCount total number of objects stored in all buckets
+	TotalObjectCount *int64 `json:"totalObjectCount,omitempty"`
 }
 
 // GetClusterStatusResponse defines model for GetClusterStatusResponse.
@@ -791,6 +916,9 @@ type LayoutParameters struct {
 // ListAdminTokensResponse defines model for ListAdminTokensResponse.
 type ListAdminTokensResponse = []GetAdminTokenInfoResponse
 
+// ListBucketsInfoResponse defines model for ListBucketsInfoResponse.
+type ListBucketsInfoResponse = []GetBucketInfoResponse
+
 // ListBucketsResponse defines model for ListBucketsResponse.
 type ListBucketsResponse = []ListBucketsResponseItem
 
@@ -801,6 +929,9 @@ type ListBucketsResponseItem struct {
 	Id            string             `json:"id"`
 	LocalAliases  []BucketLocalAlias `json:"localAliases"`
 }
+
+// ListKeysInfoResponse defines model for ListKeysInfoResponse.
+type ListKeysInfoResponse = []GetKeyInfoResponse
 
 // ListKeysResponse defines model for ListKeysResponse.
 type ListKeysResponse = []ListKeysResponseItem
@@ -831,16 +962,46 @@ type LocalGetBlockInfoResponse struct {
 
 // LocalGetNodeInfoResponse defines model for LocalGetNodeInfoResponse.
 type LocalGetNodeInfoResponse struct {
-	DbEngine       string    `json:"dbEngine"`
+	// Addr Socket address used by other nodes to connect to this node for RPC
+	Addr                 *string               `json:"addr,omitempty"`
+	ConnectionParameters *ConnectionParameters `json:"connectionParameters,omitempty"`
+	DataPartition        *FreeSpaceResp        `json:"dataPartition,omitempty"`
+
+	// DbEngine Database engine used for metadata
+	DbEngine string `json:"dbEngine"`
+
+	// Draining Whether this node is part of an older layout version and is draining data.
+	Draining *bool `json:"draining,omitempty"`
+
+	// GarageFeatures Build-time features enabled for this garage release
 	GarageFeatures *[]string `json:"garageFeatures,omitempty"`
-	GarageVersion  string    `json:"garageVersion"`
-	NodeId         string    `json:"nodeId"`
-	RustVersion    string    `json:"rustVersion"`
+
+	// GarageVersion Garage version running on this node
+	GarageVersion string `json:"garageVersion"`
+
+	// Hostname Hostname of this node
+	Hostname *string `json:"hostname,omitempty"`
+
+	// IsUp Whether this node is connected in the cluster
+	IsUp              *bool             `json:"isUp,omitempty"`
+	MetadataPartition *FreeSpaceResp    `json:"metadataPartition,omitempty"`
+	NodeId            string            `json:"nodeId"`
+	Role              *NodeAssignedRole `json:"role,omitempty"`
+
+	// RustVersion `rustc` version with which this garage release was compiled
+	RustVersion string `json:"rustVersion"`
 }
 
 // LocalGetNodeStatisticsResponse defines model for LocalGetNodeStatisticsResponse.
 type LocalGetNodeStatisticsResponse struct {
+	BlockManagerStats *NodeBlockManagerStats `json:"blockManagerStats,omitempty"`
+
+	// Freeform node statistics as a free-form string, kept for compatibility with nodes
+	// running older v2.x versions of garage
 	Freeform string `json:"freeform"`
+
+	// TableStats metadata table statistics
+	TableStats *[]NodeTableStats `json:"tableStats,omitempty"`
 }
 
 // LocalGetWorkerInfoRequest defines model for LocalGetWorkerInfoRequest.
@@ -958,11 +1119,34 @@ type MultiResponseLocalGetNodeInfoResponse struct {
 	// Success Map of node id to response returned by this node, for nodes that were able to
 	// successfully complete the API call
 	Success map[string]struct {
-		DbEngine       string    `json:"dbEngine"`
+		// Addr Socket address used by other nodes to connect to this node for RPC
+		Addr                 *string               `json:"addr,omitempty"`
+		ConnectionParameters *ConnectionParameters `json:"connectionParameters,omitempty"`
+		DataPartition        *FreeSpaceResp        `json:"dataPartition,omitempty"`
+
+		// DbEngine Database engine used for metadata
+		DbEngine string `json:"dbEngine"`
+
+		// Draining Whether this node is part of an older layout version and is draining data.
+		Draining *bool `json:"draining,omitempty"`
+
+		// GarageFeatures Build-time features enabled for this garage release
 		GarageFeatures *[]string `json:"garageFeatures,omitempty"`
-		GarageVersion  string    `json:"garageVersion"`
-		NodeId         string    `json:"nodeId"`
-		RustVersion    string    `json:"rustVersion"`
+
+		// GarageVersion Garage version running on this node
+		GarageVersion string `json:"garageVersion"`
+
+		// Hostname Hostname of this node
+		Hostname *string `json:"hostname,omitempty"`
+
+		// IsUp Whether this node is connected in the cluster
+		IsUp              *bool             `json:"isUp,omitempty"`
+		MetadataPartition *FreeSpaceResp    `json:"metadataPartition,omitempty"`
+		NodeId            string            `json:"nodeId"`
+		Role              *NodeAssignedRole `json:"role,omitempty"`
+
+		// RustVersion `rustc` version with which this garage release was compiled
+		RustVersion string `json:"rustVersion"`
 	} `json:"success"`
 }
 
@@ -975,7 +1159,14 @@ type MultiResponseLocalGetNodeStatisticsResponse struct {
 	// Success Map of node id to response returned by this node, for nodes that were able to
 	// successfully complete the API call
 	Success map[string]struct {
+		BlockManagerStats *NodeBlockManagerStats `json:"blockManagerStats,omitempty"`
+
+		// Freeform node statistics as a free-form string, kept for compatibility with nodes
+		// running older v2.x versions of garage
 		Freeform string `json:"freeform"`
+
+		// TableStats metadata table statistics
+		TableStats *[]NodeTableStats `json:"tableStats,omitempty"`
 	} `json:"success"`
 }
 
@@ -1091,6 +1282,18 @@ type NodeAssignedRole struct {
 	Zone string `json:"zone"`
 }
 
+// NodeBlockManagerStats defines model for NodeBlockManagerStats.
+type NodeBlockManagerStats struct {
+	// RcEntries number of reference counter entries
+	RcEntries int64 `json:"rcEntries"`
+
+	// ResyncErrors number of blocks with resync errors
+	ResyncErrors int64 `json:"resyncErrors"`
+
+	// ResyncQueueLen number of blocks in the resync queue
+	ResyncQueueLen int64 `json:"resyncQueueLen"`
+}
+
 // NodeResp defines model for NodeResp.
 type NodeResp struct {
 	// Addr Socket address used by other nodes to connect to this node for RPC
@@ -1114,9 +1317,12 @@ type NodeResp struct {
 
 	// LastSeenSecsAgo For disconnected nodes, the number of seconds since last contact,
 	// or `null` if no contact was established since Garage restarted.
-	LastSeenSecsAgo   *int64            `json:"lastSeenSecsAgo,omitempty"`
-	MetadataPartition *FreeSpaceResp    `json:"metadataPartition,omitempty"`
-	Role              *NodeAssignedRole `json:"role,omitempty"`
+	LastSeenSecsAgo   *int64         `json:"lastSeenSecsAgo,omitempty"`
+	MetadataPartition *FreeSpaceResp `json:"metadataPartition,omitempty"`
+
+	// ResyncQueueLen Approximate number of blocks waiting in the resync queue on this node
+	ResyncQueueLen *int64            `json:"resyncQueueLen,omitempty"`
+	Role           *NodeAssignedRole `json:"role,omitempty"`
 }
 
 // NodeRoleChange defines model for NodeRoleChange.
@@ -1173,6 +1379,27 @@ type NodeRoleChangeRequest1 struct {
 	Zone string `json:"zone"`
 }
 
+// NodeTableStats defines model for NodeTableStats.
+type NodeTableStats struct {
+	// GcQueueLen number of items in the garbage collection queue
+	GcQueueLen int64 `json:"gcQueueLen"`
+
+	// InsertQueueLen number of items in the remote insert queue
+	InsertQueueLen int64 `json:"insertQueueLen"`
+
+	// Items number of items stored in metadata table
+	Items int64 `json:"items"`
+
+	// MerkleItems size of the merkle tree representing all items in the table
+	MerkleItems int64 `json:"merkleItems"`
+
+	// MerkleQueueLen number of items in the merkle tree update queue
+	MerkleQueueLen int64 `json:"merkleQueueLen"`
+
+	// TableName name of metadata table
+	TableName string `json:"tableName"`
+}
+
 // NodeUpdateTrackers defines model for NodeUpdateTrackers.
 type NodeUpdateTrackers struct {
 	Ack     int64 `json:"ack"`
@@ -1196,8 +1423,9 @@ type PreviewClusterLayoutChangesResponse0 struct {
 type PreviewClusterLayoutChangesResponse1 struct {
 	// Message Plain-text information about the layout computation
 	// (do not try to parse this)
-	Message   []string                 `json:"message"`
-	NewLayout GetClusterLayoutResponse `json:"newLayout"`
+	Message    []string                 `json:"message"`
+	NewLayout  GetClusterLayoutResponse `json:"newLayout"`
+	Statistics *ComputationStat         `json:"statistics,omitempty"`
 }
 
 // RemoveBucketAliasResponse defines model for RemoveBucketAliasResponse.
@@ -1261,7 +1489,7 @@ type UpdateAdminTokenRequestBody struct {
 	// `GetClusterStatus`, etc), or the special value `*` to allow all
 	// admin endpoints. **WARNING:** Granting a scope of `CreateAdminToken` or
 	// `UpdateAdminToken` trivially allows for privilege escalation, and is thus
-	// functionnally equivalent to granting a scope of `*`.
+	// functionally equivalent to granting a scope of `*`.
 	Scope *[]string `json:"scope,omitempty"`
 }
 
@@ -1270,8 +1498,10 @@ type UpdateAdminTokenResponse = GetAdminTokenInfoResponse
 
 // UpdateBucketRequestBody defines model for UpdateBucketRequestBody.
 type UpdateBucketRequestBody struct {
-	Quotas        *ApiBucketQuotas           `json:"quotas,omitempty"`
-	WebsiteAccess *UpdateBucketWebsiteAccess `json:"websiteAccess,omitempty"`
+	CorsRules      *[]CorsRule                `json:"corsRules,omitempty"`
+	LifecycleRules *[]LifecycleRule           `json:"lifecycleRules,omitempty"`
+	Quotas         *ApiBucketQuotas           `json:"quotas,omitempty"`
+	WebsiteAccess  *UpdateBucketWebsiteAccess `json:"websiteAccess,omitempty"`
 }
 
 // UpdateBucketResponse defines model for UpdateBucketResponse.
@@ -1279,9 +1509,10 @@ type UpdateBucketResponse = GetBucketInfoResponse
 
 // UpdateBucketWebsiteAccess defines model for UpdateBucketWebsiteAccess.
 type UpdateBucketWebsiteAccess struct {
-	Enabled       bool    `json:"enabled"`
-	ErrorDocument *string `json:"errorDocument,omitempty"`
-	IndexDocument *string `json:"indexDocument,omitempty"`
+	Enabled       bool                  `json:"enabled"`
+	ErrorDocument *string               `json:"errorDocument,omitempty"`
+	IndexDocument *string               `json:"indexDocument,omitempty"`
+	RoutingRules  *[]WebsiteRoutingRule `json:"routingRules,omitempty"`
 }
 
 // UpdateClusterLayoutRequest defines model for UpdateClusterLayoutRequest.
@@ -1372,6 +1603,68 @@ type ZoneRedundancy0 struct {
 // as many zones as there are replicas, if there are enough distinct
 // zones, or at least one in each zone otherwise.
 type ZoneRedundancy1 string
+
+// CorsRule defines model for cors.Rule.
+type CorsRule struct {
+	AllowedHeader *[]interface{} `json:"AllowedHeader,omitempty"`
+	AllowedMethod []interface{}  `json:"AllowedMethod"`
+	AllowedOrigin []interface{}  `json:"AllowedOrigin"`
+	ExposeHeader  *[]interface{} `json:"ExposeHeader,omitempty"`
+	ID            interface{}    `json:"ID,omitempty"`
+	MaxAgeSeconds *XmlIntValue   `json:"MaxAgeSeconds,omitempty"`
+}
+
+// LifecycleAbortIncompleteMpu defines model for lifecycle.AbortIncompleteMpu.
+type LifecycleAbortIncompleteMpu struct {
+	DaysAfterInitiation XmlIntValue `json:"DaysAfterInitiation"`
+}
+
+// LifecycleExpiration defines model for lifecycle.Expiration.
+type LifecycleExpiration struct {
+	Date interface{}  `json:"Date,omitempty"`
+	Days *XmlIntValue `json:"Days,omitempty"`
+}
+
+// LifecycleFilter defines model for lifecycle.Filter.
+type LifecycleFilter struct {
+	And                   *LifecycleFilter `json:"And,omitempty"`
+	ObjectSizeGreaterThan *XmlIntValue     `json:"ObjectSizeGreaterThan,omitempty"`
+	ObjectSizeLessThan    *XmlIntValue     `json:"ObjectSizeLessThan,omitempty"`
+	Prefix                interface{}      `json:"Prefix,omitempty"`
+}
+
+// LifecycleRule defines model for lifecycle.Rule.
+type LifecycleRule struct {
+	AbortIncompleteMultipartUpload *LifecycleAbortIncompleteMpu `json:"AbortIncompleteMultipartUpload,omitempty"`
+	Expiration                     *LifecycleExpiration         `json:"Expiration,omitempty"`
+	Filter                         *LifecycleFilter             `json:"Filter,omitempty"`
+	ID                             interface{}                  `json:"ID,omitempty"`
+	Status                         interface{}                  `json:"Status"`
+}
+
+// WebsiteCondition defines model for website.Condition.
+type WebsiteCondition struct {
+	HttpErrorCodeReturnedEquals *XmlIntValue `json:"HttpErrorCodeReturnedEquals,omitempty"`
+	KeyPrefixEquals             interface{}  `json:"KeyPrefixEquals,omitempty"`
+}
+
+// WebsiteRedirect defines model for website.Redirect.
+type WebsiteRedirect struct {
+	HostName             interface{}  `json:"HostName,omitempty"`
+	HttpRedirectCode     *XmlIntValue `json:"HttpRedirectCode,omitempty"`
+	Protocol             interface{}  `json:"Protocol,omitempty"`
+	ReplaceKeyPrefixWith interface{}  `json:"ReplaceKeyPrefixWith,omitempty"`
+	ReplaceKeyWith       interface{}  `json:"ReplaceKeyWith,omitempty"`
+}
+
+// WebsiteRoutingRule defines model for website.RoutingRule.
+type WebsiteRoutingRule struct {
+	Condition *WebsiteCondition `json:"Condition,omitempty"`
+	Redirect  WebsiteRedirect   `json:"Redirect"`
+}
+
+// XmlIntValue defines model for xml.IntValue.
+type XmlIntValue = int64
 
 // CheckDomainParams defines parameters for CheckDomain.
 type CheckDomainParams struct {
@@ -1482,6 +1775,42 @@ type LaunchRepairOperationParams struct {
 type ListBlockErrorsParams struct {
 	// Node Node ID to query, or `*` for all nodes, or `self` for the node responding to the request
 	Node string `form:"node" json:"node"`
+}
+
+// ListBucketsParams defines parameters for ListBuckets.
+type ListBucketsParams struct {
+	// Offset Bucket ID of the first bucket to return
+	Offset *string `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit Maximum number of buckets to return in a single call
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListBucketsInfoParams defines parameters for ListBucketsInfo.
+type ListBucketsInfoParams struct {
+	// Offset Bucket ID of the first bucket to return
+	Offset *string `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit Maximum number of buckets to return in a single call
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListKeysParams defines parameters for ListKeys.
+type ListKeysParams struct {
+	// Offset Key ID of the first key to return
+	Offset *string `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit Maximum number of keys to return in a single call
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListKeysInfoParams defines parameters for ListKeysInfo.
+type ListKeysInfoParams struct {
+	// Offset Key ID of the first key to return
+	Offset *string `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Limit Maximum number of keys to return in a single call
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListWorkersParams defines parameters for ListWorkers.
@@ -2723,10 +3052,16 @@ type ClientInterface interface {
 	ListBlockErrors(ctx context.Context, params *ListBlockErrorsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListBuckets request
-	ListBuckets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListBuckets(ctx context.Context, params *ListBucketsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListBucketsInfo request
+	ListBucketsInfo(ctx context.Context, params *ListBucketsInfoParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListKeys request
-	ListKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListKeys(ctx context.Context, params *ListKeysParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListKeysInfo request
+	ListKeysInfo(ctx context.Context, params *ListKeysInfoParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListWorkersWithBody request with any body
 	ListWorkersWithBody(ctx context.Context, params *ListWorkersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3392,8 +3727,8 @@ func (c *Client) ListBlockErrors(ctx context.Context, params *ListBlockErrorsPar
 	return c.Client.Do(req)
 }
 
-func (c *Client) ListBuckets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListBucketsRequest(c.Server)
+func (c *Client) ListBuckets(ctx context.Context, params *ListBucketsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListBucketsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -3404,8 +3739,32 @@ func (c *Client) ListBuckets(ctx context.Context, reqEditors ...RequestEditorFn)
 	return c.Client.Do(req)
 }
 
-func (c *Client) ListKeys(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListKeysRequest(c.Server)
+func (c *Client) ListBucketsInfo(ctx context.Context, params *ListBucketsInfoParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListBucketsInfoRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListKeys(ctx context.Context, params *ListKeysParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListKeysRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListKeysInfo(ctx context.Context, params *ListKeysInfoParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListKeysInfoRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -5216,7 +5575,7 @@ func NewListBlockErrorsRequest(server string, params *ListBlockErrorsParams) (*h
 }
 
 // NewListBucketsRequest generates requests for ListBuckets
-func NewListBucketsRequest(server string) (*http.Request, error) {
+func NewListBucketsRequest(server string, params *ListBucketsParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -5234,6 +5593,109 @@ func NewListBucketsRequest(server string) (*http.Request, error) {
 		return nil, err
 	}
 
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListBucketsInfoRequest generates requests for ListBucketsInfo
+func NewListBucketsInfoRequest(server string, params *ListBucketsInfoParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/ListBucketsInfo")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
 	if err != nil {
 		return nil, err
@@ -5243,7 +5705,7 @@ func NewListBucketsRequest(server string) (*http.Request, error) {
 }
 
 // NewListKeysRequest generates requests for ListKeys
-func NewListKeysRequest(server string) (*http.Request, error) {
+func NewListKeysRequest(server string, params *ListKeysParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -5259,6 +5721,109 @@ func NewListKeysRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListKeysInfoRequest generates requests for ListKeysInfo
+func NewListKeysInfoRequest(server string, params *ListKeysInfoParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v2/ListKeysInfo")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
 	}
 
 	req, err := http.NewRequest("GET", queryURL.String(), nil)
@@ -5991,10 +6556,16 @@ type ClientWithResponsesInterface interface {
 	ListBlockErrorsWithResponse(ctx context.Context, params *ListBlockErrorsParams, reqEditors ...RequestEditorFn) (*ListBlockErrorsResp, error)
 
 	// ListBucketsWithResponse request
-	ListBucketsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListBucketsResp, error)
+	ListBucketsWithResponse(ctx context.Context, params *ListBucketsParams, reqEditors ...RequestEditorFn) (*ListBucketsResp, error)
+
+	// ListBucketsInfoWithResponse request
+	ListBucketsInfoWithResponse(ctx context.Context, params *ListBucketsInfoParams, reqEditors ...RequestEditorFn) (*ListBucketsInfoResp, error)
 
 	// ListKeysWithResponse request
-	ListKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListKeysResp, error)
+	ListKeysWithResponse(ctx context.Context, params *ListKeysParams, reqEditors ...RequestEditorFn) (*ListKeysResp, error)
+
+	// ListKeysInfoWithResponse request
+	ListKeysInfoWithResponse(ctx context.Context, params *ListKeysInfoParams, reqEditors ...RequestEditorFn) (*ListKeysInfoResp, error)
 
 	// ListWorkersWithBodyWithResponse request with any body
 	ListWorkersWithBodyWithResponse(ctx context.Context, params *ListWorkersParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ListWorkersResp, error)
@@ -6856,6 +7427,28 @@ func (r ListBucketsResp) StatusCode() int {
 	return 0
 }
 
+type ListBucketsInfoResp struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListBucketsInfoResponse
+}
+
+// Status returns HTTPResponse.Status
+func (r ListBucketsInfoResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListBucketsInfoResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type ListKeysResp struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -6872,6 +7465,28 @@ func (r ListKeysResp) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r ListKeysResp) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type ListKeysInfoResp struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *ListKeysInfoResponse
+}
+
+// Status returns HTTPResponse.Status
+func (r ListKeysInfoResp) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListKeysInfoResp) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -7565,21 +8180,39 @@ func (c *ClientWithResponses) ListBlockErrorsWithResponse(ctx context.Context, p
 }
 
 // ListBucketsWithResponse request returning *ListBucketsResp
-func (c *ClientWithResponses) ListBucketsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListBucketsResp, error) {
-	rsp, err := c.ListBuckets(ctx, reqEditors...)
+func (c *ClientWithResponses) ListBucketsWithResponse(ctx context.Context, params *ListBucketsParams, reqEditors ...RequestEditorFn) (*ListBucketsResp, error) {
+	rsp, err := c.ListBuckets(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseListBucketsResp(rsp)
 }
 
+// ListBucketsInfoWithResponse request returning *ListBucketsInfoResp
+func (c *ClientWithResponses) ListBucketsInfoWithResponse(ctx context.Context, params *ListBucketsInfoParams, reqEditors ...RequestEditorFn) (*ListBucketsInfoResp, error) {
+	rsp, err := c.ListBucketsInfo(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListBucketsInfoResp(rsp)
+}
+
 // ListKeysWithResponse request returning *ListKeysResp
-func (c *ClientWithResponses) ListKeysWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListKeysResp, error) {
-	rsp, err := c.ListKeys(ctx, reqEditors...)
+func (c *ClientWithResponses) ListKeysWithResponse(ctx context.Context, params *ListKeysParams, reqEditors ...RequestEditorFn) (*ListKeysResp, error) {
+	rsp, err := c.ListKeys(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseListKeysResp(rsp)
+}
+
+// ListKeysInfoWithResponse request returning *ListKeysInfoResp
+func (c *ClientWithResponses) ListKeysInfoWithResponse(ctx context.Context, params *ListKeysInfoParams, reqEditors ...RequestEditorFn) (*ListKeysInfoResp, error) {
+	rsp, err := c.ListKeysInfo(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListKeysInfoResp(rsp)
 }
 
 // ListWorkersWithBodyWithResponse request with arbitrary body returning *ListWorkersResp
@@ -8655,6 +9288,32 @@ func ParseListBucketsResp(rsp *http.Response) (*ListBucketsResp, error) {
 	return response, nil
 }
 
+// ParseListBucketsInfoResp parses an HTTP response from a ListBucketsInfoWithResponse call
+func ParseListBucketsInfoResp(rsp *http.Response) (*ListBucketsInfoResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListBucketsInfoResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListBucketsInfoResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListKeysResp parses an HTTP response from a ListKeysWithResponse call
 func ParseListKeysResp(rsp *http.Response) (*ListKeysResp, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -8671,6 +9330,32 @@ func ParseListKeysResp(rsp *http.Response) (*ListKeysResp, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ListKeysResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListKeysInfoResp parses an HTTP response from a ListKeysInfoWithResponse call
+func ParseListKeysInfoResp(rsp *http.Response) (*ListKeysInfoResp, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListKeysInfoResp{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ListKeysInfoResponse
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
