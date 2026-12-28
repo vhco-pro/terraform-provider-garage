@@ -191,7 +191,8 @@ cleared or changed.
 
 ## Tasks
 
-None yet. Write the implementation tasks after owner acceptance.
+- [ ] T1 `internal/provider/resource_bucket.go`, `internal/provider/resource_bucket_lifecycle.go`, `internal/provider/resource_bucket_lifecycle_test.go`, `internal/provider/resource_bucket_cors_test.go` - Run `make testfilter FILTER=TestBucketLifecycle` before and after implementing lifecycle validation, state, capability checks and bucket writes. Run the existing CORS tests too (AC-01, AC-02, AC-03).
+- [ ] T2 `Makefile`, `testdata/check_bucket_lifecycle.py`, `docs/resources/bucket.md`, `examples/resources/garage_bucket/resource.tf` - Run `make test-lifecycle` on native Garage with both CLIs and exercise expiry and preservation after the worker finishes. Run `make testacc` and `make docs-validate` locally (AC-01, AC-02, AC-03, AC-04).
 
 ## Open Questions
 
