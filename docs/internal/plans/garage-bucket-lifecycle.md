@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: complete
 branch: feat/garage-bucket-lifecycle
-status_description: "Implementing and testing lifecycle rules on the feature branch."
+status_description: "Lifecycle behavior passed local Make verification and independent implementation review."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/9
 goal: "Manage object expiration and incomplete multipart upload cleanup on a Garage bucket without disturbing lifecycle rules that Terraform does not own."
 covers:
@@ -176,10 +176,14 @@ cleared or changed.
 
 ## Acceptance Criteria
 
-- [ ] AC-01: Terraform and OpenTofu round-trip ordered lifecycle rules with a day- or date-based expiration, supported filters, a disabled rule and a prefix-only multipart abort rule on Garage 2.6.0. An equivalent expiration-date edit sends no lifecycle update and is followed by two no-change plans.
-- [ ] AC-02: Existing and imported buckets keep external rules when the list is omitted. Removing the argument preserves the policy. An empty list clears it and still detects and repairs future drift, including a Garage-accepted rule with size bounds and an abort action. A lifecycle-only request preserves CORS, website and quota settings. Combined changes apply together, and confirmed readback after an ambiguous response keeps the original bucket ID.
-- [ ] AC-03: Invalid actions, dates, age bounds and filter combinations fail before server writes. Explicit management, including an empty clear, reports an actionable error before bucket creation or update on an unsupported or unreadable server. Managed refresh and write confirmation never infer an empty policy from an unsupported endpoint. Omitted configuration retains existing behavior and permissions on Garage 2.0.0.
-- [ ] AC-04: The local native Garage worker proof expires an already-uploaded object matching a due date and the configured filters. Objects outside the prefix or at an excluded size boundary remain available after the scan completes and its object queue drains. A fresh incomplete upload remains listed and the live abort interval matches the configuration. Documentation explains permanent effects, safe prefixes, the worker schedule, in-flight work after policy changes and the multipart size restriction.
+- [x] AC-01: Terraform and OpenTofu round-trip ordered lifecycle rules with a day- or date-based expiration, supported filters, a disabled rule and a prefix-only multipart abort rule on Garage 2.6.0. An equivalent expiration-date edit sends no lifecycle update and is followed by two no-change plans.
+      Evidence: The local Make rehearsal passed both CLIs against Garage 2.6.0. It verified live ordered rules, both action ages, equivalent date handling without a policy write and two no-change plans. R-2 independently verified the result.
+- [x] AC-02: Existing and imported buckets keep external rules when the list is omitted. Removing the argument preserves the policy. An empty list clears it and still detects and repairs future drift, including a Garage-accepted rule with size bounds and an abort action. A lifecycle-only request preserves CORS, website and quota settings. Combined changes apply together, and confirmed readback after an ambiguous response keeps the original bucket ID.
+      Evidence: The native Make run verified unmanaged import, relinquishing ownership, explicit empty policy drift repair, scoped and combined payloads and lost-response recovery. The focused Go tests covered conflicting and unavailable readbacks. R-2 independently verified the result.
+- [x] AC-03: Invalid actions, dates, age bounds and filter combinations fail before server writes. Explicit management, including an empty clear, reports an actionable error before bucket creation or update on an unsupported or unreadable server. Managed refresh and write confirmation never infer an empty policy from an unsupported endpoint. Omitted configuration retains existing behavior and permissions on Garage 2.0.0.
+      Evidence: The focused Go tests checked old and unknown versions, denied cluster status, and a rollback during clear confirmation. The native Make run checked invalid configurations and old Garage with restricted tokens in both CLIs. The existing local acceptance suite passed 35 cases with one static-token skip. R-2 independently verified the result.
+- [x] AC-04: The local native Garage worker proof expires an already-uploaded object matching a due date and the configured filters. Objects outside the prefix or at an excluded size boundary remain available after the scan completes and its object queue drains. A fresh incomplete upload remains listed and the live abort interval matches the configuration. Documentation explains permanent effects, safe prefixes, the worker schedule, in-flight work after policy changes and the multipart size restriction.
+      Evidence: The native worker expired the matching objects after applying the configuration to pre-existing data. Once the queue drained, both size boundaries, the other prefix and the fresh upload remained. Both CLIs read back the configured abort interval. Registry docs validation and both example format checks passed in R-2.
 
 ## Test Plan
 
@@ -192,8 +196,10 @@ cleared or changed.
 
 ## Tasks
 
-- [ ] T1 `internal/provider/resource_bucket.go`, `internal/provider/resource_bucket_lifecycle.go`, `internal/provider/resource_bucket_lifecycle_test.go`, `internal/provider/resource_bucket_cors_test.go` - Run `make testfilter FILTER=TestBucketLifecycle` before and after implementing lifecycle validation, state, capability checks and bucket writes. Run the existing CORS tests too (AC-01, AC-02, AC-03).
-- [ ] T2 `Makefile`, `testdata/check_bucket_lifecycle.py`, `docs/resources/bucket.md`, `examples/resources/garage_bucket/resource.tf` - Run `make test-lifecycle` on native Garage with both CLIs and exercise expiry and preservation after the worker finishes. Run `make testacc` and `make docs-validate` locally (AC-01, AC-02, AC-03, AC-04).
+- [x] T1 `internal/provider/resource_bucket.go`, `internal/provider/resource_bucket_lifecycle.go`, `internal/provider/resource_bucket_lifecycle_test.go`, `internal/provider/resource_bucket_cors_test.go` - Run `make testfilter FILTER=TestBucketLifecycle` before and after implementing lifecycle validation, state, capability checks and bucket writes. Run the existing CORS tests too (AC-01, AC-02, AC-03).
+  - Evidence: `make testfilter FILTER=TestBucketLifecycle` failed before implementation because the ordered lifecycle attribute was absent. `make testfilter FILTER=TestBucket` then passed the lifecycle and CORS cases, including no writes on validation or capability failures and verified recovery after a lost response.
+- [x] T2 `Makefile`, `testdata/check_bucket_lifecycle.py`, `testdata/check_bucket_cors.py`, `internal/provider/resource_bucket.go`, `internal/provider/resource_bucket_lifecycle.go`, `internal/provider/resource_bucket_lifecycle_test.go`, `docs/resources/bucket.md`, `examples/resources/garage_bucket/resource.tf` - Run `make test-lifecycle` on native Garage with both CLIs and exercise expiry and preservation after the worker finishes. Run `make testacc` and `make docs-validate` locally (AC-01, AC-02, AC-03, AC-04).
+  - Evidence: `make test-lifecycle`, `make test-cors`, `make testacc`, `make test`, `make lint` and `make docs-validate` passed locally. The GoReleaser snapshot built all six configured archives. The Go vulnerability scanner found the same 13 advisory IDs on main.
 
 ## Open Questions
 
@@ -205,6 +211,7 @@ None.
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 | R-1 | spec | `1de703a` | unknown | procedural | 7 should-fix |
 | 2026-12-28 | R-1 | spec | `878809a1a8c8690fb2cf09e2f451ca6f8ed541a9` | n/a | n/a | accepted by owner |
+| 2026-12-28 | R-2 | implementation | `6870d79465751e5029dc97db1fc774409043867e` | unknown | procedural | 4 met |
 
 - R-1 F-01 applied. Documented worker time zones, cached policy and queued actions.
 - R-1 F-02 applied. Added capability checks for absent managed readback and explicit routing requirements.
@@ -264,6 +271,24 @@ SEVERITY: should-fix
 WHERE: Background, AC-04 Test Plan
 EVIDENCE: The scratch `check_wire.py:100` waits for the selected object's first 404, then immediately checks the controls. Garage queues each expiry or abort and records scan completion separately. A fixture can report the controls healthy while their deletion or abort is still pending. The fresh upload and interval readback prove preservation and configuration, while an implementation with an inactive abort worker could give the same result. [Garage 2.6.0 lifecycle worker](https://github.com/deuxfleurs-org/garage/blob/v2.6.0/src/model/s3/lifecycle_worker.rs#L150-L189)
 PROPOSAL: Establish scan completion and settlement of queued object changes before checking the controls. Describe the multipart check as live policy readback and fresh-upload preservation unless the fixture also demonstrates a due upload being aborted.
+
+### R-2
+
+CRITERION: AC-01 Terraform and OpenTofu round-trip ordered lifecycle rules with a day- or date-based expiration, supported filters, a disabled rule and a prefix-only multipart abort rule on Garage 2.6.0. An equivalent expiration-date edit sends no lifecycle update and is followed by two no-change plans.
+VERDICT: met
+EVIDENCE: `make test-lifecycle` passed from an isolated export of `6870d79465751e5029dc97db1fc774409043867e` on native Garage 2.6.0 and 2.0.0. On 2.6.0, Terraform 1.17.2 and OpenTofu 1.13.9 round-tripped the ordered rules and filters. Each equivalent date edit issued zero bucket writes and was followed by two no-change plans.
+
+CRITERION: AC-02 Existing and imported buckets keep external rules when the list is omitted. Removing the argument preserves the policy. An empty list clears it and still detects and repairs future drift, including a Garage-accepted rule with size bounds and an abort action. A lifecycle-only request preserves CORS, website and quota settings. Combined changes apply together, and confirmed readback after an ambiguous response keeps the original bucket ID.
+VERDICT: met
+EVIDENCE: `make test-lifecycle` passed at `6870d79465751e5029dc97db1fc774409043867e`. Both CLIs preserved external rules on import and relinquishment, exposed the legacy size-filtered abort rule, and repaired it by reapplying the empty list. Payload inspection confirmed a lifecycle-only clear and a combined lifecycle and quota update. Both CLIs retained the original bucket ID after dropped create and update responses. `make testfilter FILTER=TestBucket` confirmed that failed or mismatched readback retains prior state and reports recovery.
+
+CRITERION: AC-03 Invalid actions, dates, age bounds and filter combinations fail before server writes. Explicit management, including an empty clear, reports an actionable error before bucket creation or update on an unsupported or unreadable server. Managed refresh and write confirmation never infer an empty policy from an unsupported endpoint. Omitted configuration retains existing behavior and permissions on Garage 2.0.0.
+VERDICT: met
+EVIDENCE: `make test-lifecycle` and `make testfilter FILTER=TestBucket` passed at `6870d79465751e5029dc97db1fc774409043867e`. Invalid rules and unsupported or denied capability checks failed before bucket writes. Both CLIs created and updated buckets on Garage 2.0.0 with a scoped token and made no cluster-status request while lifecycle was omitted. The rollback fixtures rejected absent lifecycle readback at refresh and during write confirmation. `make testacc` passed 35 acceptance tests on a disposable Garage 2.6.0 fixture with one existing static-token skip. The scratch wrapper used a longer HTTP timeout only while provisioning that fixture.
+
+CRITERION: AC-04 The local native Garage worker proof expires an already-uploaded object matching a due date and the configured filters. Objects outside the prefix or at an excluded size boundary remain available after the scan completes and its object queue drains. A fresh incomplete upload remains listed and the live abort interval matches the configuration. Documentation explains permanent effects, safe prefixes, the worker schedule, in-flight work after policy changes and the multipart size restriction.
+VERDICT: met
+EVIDENCE: `make test-lifecycle` passed at `6870d79465751e5029dc97db1fc774409043867e`. After the native scan completed and its queue drained, the matching existing object was gone in both CLI-built buckets. Both excluded size boundaries, the other prefix and the fresh upload remained, and the live policy reported the configured abort interval. I checked the Registry documentation for each required behavior and observed `make docs-validate` and both CLIs' example formatting checks pass.
 
 ## Sources
 

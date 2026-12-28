@@ -38,12 +38,13 @@ func corsTestBucket(t *testing.T, handler http.HandlerFunc) (*BucketResource, tf
 func corsTestState(t *testing.T, state tfsdk.State, managed bool) tfsdk.State {
 	t.Helper()
 	diags := state.Set(t.Context(), BucketResourceModel{
-		ID:            types.StringValue(corsBucketID),
-		GlobalAlias:   types.StringValue("cors-example"),
-		WebsiteAccess: types.BoolValue(true),
-		IndexDocument: types.StringValue("index.html"),
-		MaxObjects:    types.Int64Value(40),
-		CorsRules:     types.ListNull(bucketCORSRuleType),
+		ID:             types.StringValue(corsBucketID),
+		GlobalAlias:    types.StringValue("cors-example"),
+		WebsiteAccess:  types.BoolValue(true),
+		IndexDocument:  types.StringValue("index.html"),
+		MaxObjects:     types.Int64Value(40),
+		CorsRules:      types.ListNull(bucketCORSRuleType),
+		LifecycleRules: types.ListNull(bucketLifecycleRuleType),
 	})
 	if diags.HasError() {
 		t.Fatalf("seed bucket: %v", diags)

@@ -20,3 +20,26 @@ resource "garage_bucket" "browser_assets" {
     }
   ]
 }
+
+# Use dedicated prefixes so lifecycle rules apply only to the intended data.
+resource "garage_bucket" "temporary_uploads" {
+  global_alias = "my-temporary-uploads"
+  lifecycle_rules = [
+    {
+      id      = "expire-intermediate-results"
+      enabled = true
+      filter  = { prefix = "processing/tmp/" }
+      expiration = {
+        days = 30
+      }
+    },
+    {
+      id      = "abort-unfinished-ingest"
+      enabled = true
+      filter  = { prefix = "ingest/" }
+      abort_incomplete_multipart_upload = {
+        days_after_initiation = 7
+      }
+    }
+  ]
+}
