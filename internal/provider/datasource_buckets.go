@@ -101,7 +101,7 @@ func (d *BucketsDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 }
 
 func (d *BucketsDataSource) Read(ctx context.Context, _ datasource.ReadRequest, resp *datasource.ReadResponse) {
-	listResp, err := d.client.Inner().ListBucketsWithResponse(ctx)
+	listResp, err := d.client.Inner().ListBucketsWithResponse(ctx, nil)
 	if err != nil {
 		resp.Diagnostics.AddError("Error listing buckets", err.Error())
 		return
