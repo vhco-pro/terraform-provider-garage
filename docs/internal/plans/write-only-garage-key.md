@@ -1,6 +1,6 @@
 ---
-status: draft
-status_description: "Advisory findings addressed. Waiting for owner acceptance."
+status: planned
+status_description: "The owner accepted the reviewed scope and local verification plan."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/16
 goal: "Provision a predefined Garage access key from Vault ephemeral values without storing its secret in Terraform or OpenTofu artifacts."
 covers:
@@ -69,7 +69,9 @@ Require the secret source to be available for provisioning. If Vault is unavaila
 
 ## Tasks
 
-None yet.
+- [ ] T1 `internal/garage/client.go`, `internal/garage/client_test.go` - scoped transport accepts verified HTTPS or literal loopback HTTP and rejects redirects, with local transport tests (AC-02, AC-03)
+- [ ] T2 `internal/provider/provider.go`, `internal/provider/resource_key_write_only.go`, `internal/provider/resource_key_write_only_test.go` - new resource provisions with write-only values, maintains name and durable ID, and handles errors without exposing credentials (AC-01, AC-02, AC-03, AC-04)
+- [ ] T3 `Makefile`, `testdata/check_write_only_key.py`, `examples/resources/garage_key_write_only/resource.tf`, `docs/resources/key_write_only.md` - local Vault and Garage rehearsal checks both CLIs and generated reference describes provisioning, deletion and recovery (AC-01, AC-02, AC-03, AC-04)
 
 ## Open Questions
 
@@ -80,6 +82,7 @@ None.
 | Date | Review | Kind | Commit | Model | Isolation | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 | R-1 | spec | `1b00c4229e295dac6238f0109ce14d2ab64f4d64` | unknown | procedural | Five advisory findings |
+| 2026-12-28 | R-1 | spec | `4101da855b4943fe07da15d6187cfb10c99c4c99` | n/a | n/a | accepted by owner |
 
 ### R-1
 
