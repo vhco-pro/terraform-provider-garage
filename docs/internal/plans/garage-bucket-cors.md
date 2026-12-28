@@ -117,10 +117,14 @@ operation.
 
 ## Acceptance Criteria
 
-- [ ] AC-01: An explicit CORS policy round-trips on Garage 2.6.0, preserves order and produces two no-change plans. A browser preflight through the global alias succeeds for an allowed origin and fails for a denied one.
-- [ ] AC-02: Existing and imported buckets with omitted CORS retain their live rules across adoption and unrelated changes. An explicit empty list clears the rules. Removing the argument after adoption preserves live rules. A second plan after clearing is empty. In both the managed-empty and managed-nonempty states, external changes appear as drift and can be repaired.
-- [ ] AC-03: With CORS omitted, an older Garage server and an existing token work as before. With CORS configured, an unsupported, unknown, or unreadable server version reports the cause before creating or updating a bucket, including when the configured list is empty.
-- [ ] AC-04: A CORS-only apply omits quota and website writes and preserves the bucket ID and S3 objects. A combined change writes the explicitly changed settings together. After a lost response during create or update, a confirmed readback succeeds without proposing replacement. An unconfirmed result gives the existing bucket ID and recovery instructions.
+- [x] AC-01: An explicit CORS policy round-trips on Garage 2.6.0, preserves order and produces two no-change plans. A browser preflight through the global alias succeeds for an allowed origin and fails for a denied one.
+      Evidence: `make test-cors` passed in Terraform and OpenTofu against native Garage 2.6.0. Chromium allowed the configured origin and blocked the denied origin through the global alias. Ordered rules round-tripped and both subsequent plans had zero changes.
+- [x] AC-02: Existing and imported buckets with omitted CORS retain their live rules across adoption and unrelated changes. An explicit empty list clears the rules. Removing the argument after adoption preserves live rules. A second plan after clearing is empty. In both the managed-empty and managed-nonempty states, external changes appear as drift and can be repaired.
+      Evidence: `make test-cors` preserved the external policy on import, a quota change and relinquishing management. It detected a rule-order change, repaired managed drift, cleared rules explicitly, and detected and removed rules added to a managed empty policy. The final plan had zero changes.
+- [x] AC-03: With CORS omitted, an older Garage server and an existing token work as before. With CORS configured, an unsupported, unknown, or unreadable server version reports the cause before creating or updating a bucket, including when the configured list is empty.
+      Evidence: `make test-cors` verified that Garage 2.0.0 rejected configured CORS before a create or update and still worked with CORS omitted on both CLIs. `make testfilter FILTER=TestBucketCORS` covered unreadable and unknown versions and absence of a version check for omitted CORS. `make testacc` passed 35 existing acceptance tests with the built-in static-token skip.
+- [x] AC-04: A CORS-only apply omits quota and website writes and preserves the bucket ID and S3 objects. A combined change writes the explicitly changed settings together. After a lost response during create or update, a confirmed readback succeeds without proposing replacement. An unconfirmed result gives the existing bucket ID and recovery instructions.
+      Evidence: `make testfilter FILTER=TestBucketCORS` checked CORS-only payloads and combined quota changes, and confirmed, mismatched and unavailable readbacks. `make test-cors` preserved the bucket ID, quota and S3 object and website access. Dropped responses after create and update converged to no-change plans on both CLIs. `make docs-validate` and the Terraform example format check passed.
 
 ## Test Plan
 
@@ -135,7 +139,8 @@ operation.
 
 - [x] T1 `internal/provider/resource_bucket.go`, `internal/provider/resource_bucket_cors_test.go` - Add managed CORS to normal bucket resource operations after local HTTP regression tests fail for missing behavior. Verify policy ownership, version rejection, the actual outgoing payload, and confirmed or uncertain write recovery (AC-01, AC-02, AC-03, AC-04).
   - Evidence: `make testfilter FILTER=TestBucketCORS` initially failed because the bucket schema had no CORS field. The same local command passed the capability, legacy payload, dry clear, combined quota update and ambiguous response regressions after implementation. `make lint` and the race-enabled `make test` suite passed.
-- [ ] T2 `Makefile`, `testdata/check_bucket_cors.py`, `docs/resources/bucket.md`, `examples/resources/garage_bucket/resource.tf` - Rehearse CORS, import and drift in Terraform and OpenTofu against native Garage. Check the browser preflight, S3 object and website behavior and validate the Registry example using local Make commands (AC-01, AC-02, AC-03, AC-04).
+- [x] T2 `Makefile`, `testdata/check_bucket_cors.py`, `docs/resources/bucket.md`, `examples/resources/garage_bucket/resource.tf` - Rehearse CORS, import and drift in Terraform and OpenTofu against native Garage. Check the browser preflight, S3 object and website behavior and validate the Registry example using local Make commands (AC-01, AC-02, AC-03, AC-04).
+  - Evidence: `make test-cors` passed real Chromium preflight, import, drift, explicit clear, invalid rule checks, and recovery after lost create and update responses. The legacy Make acceptance suite, lint, race suite and Registry docs validation passed locally.
 
 ## Open Questions
 
