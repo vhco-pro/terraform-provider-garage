@@ -70,7 +70,8 @@ Require the secret source to be available for provisioning. If Vault is unavaila
 
 ## Tasks
 
-- [ ] T1 `internal/garage/client.go`, `internal/garage/client_test.go` - scoped transport accepts verified HTTPS or literal loopback HTTP and rejects redirects, with local transport tests (AC-02, AC-03)
+- [x] T1 `internal/garage/client.go`, `internal/garage/client_test.go` - scoped transport accepts verified HTTPS or literal loopback HTTP and rejects redirects, with local transport tests (AC-02, AC-03)
+  - Evidence: The focused tests first failed to compile because the scoped client was missing. They passed under the race detector after the change, and `make test` passed. A remote plaintext endpoint and an untrusted HTTPS certificate were rejected. Both redirect fixtures received zero requests at the redirected destination, and legacy redirects still worked.
 - [ ] T2 `internal/provider/provider.go`, `internal/provider/resource_key_write_only.go`, `internal/provider/resource_key_write_only_test.go` - new resource provisions with write-only values, maintains name and durable ID, and handles errors without exposing credentials (AC-01, AC-02, AC-03, AC-04)
 - [ ] T3 `Makefile`, `testdata/check_write_only_key.py`, `examples/resources/garage_key_write_only/resource.tf`, `docs/resources/key_write_only.md` - local Vault and Garage rehearsal checks both CLIs and generated reference describes provisioning, deletion and recovery (AC-01, AC-02, AC-03, AC-04)
 

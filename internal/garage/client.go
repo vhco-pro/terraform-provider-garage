@@ -3,19 +3,22 @@ package garage
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"time"
 )
 
 // GarageClient wraps the generated oapi-codegen client with operational concerns.
 type GarageClient struct {
-	inner      *ClientWithResponses
-	maxRetries int
-	minWait    time.Duration
-	maxWait    time.Duration
+	inner         *ClientWithResponses
+	writeOnlyKeys *ClientWithResponses
+	maxRetries    int
+	minWait       time.Duration
+	maxWait       time.Duration
 }
 
 // GarageClientOption configures optional GarageClient behavior.
@@ -79,17 +82,46 @@ func NewGarageClient(endpoint string, token string, opts ...GarageClientOption) 
 		return nil, fmt.Errorf("creating garage API client: %w", err)
 	}
 
+	keyHTTPClient := &http.Client{
+		Timeout: cfg.timeout,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	keyEditor := func(ctx context.Context, req *http.Request) error {
+		host := req.URL.Hostname()
+		address, err := netip.ParseAddr(host)
+		loopbackHTTP := req.URL.Scheme == "http" && err == nil && address.Unmap().IsLoopback()
+		if host == "" || req.URL.User != nil || (req.URL.Scheme != "https" && !loopbackHTTP) {
+			return errors.New("the write-only key resource requires HTTPS or a literal loopback HTTP address")
+		}
+		return authEditor(ctx, req)
+	}
+	writeOnlyKeys, err := NewClientWithResponses(endpoint,
+		WithHTTPClient(keyHTTPClient),
+		WithRequestEditorFn(keyEditor),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("creating Garage write-only key client: %w", err)
+	}
+
 	return &GarageClient{
-		inner:      inner,
-		maxRetries: cfg.maxRetries,
-		minWait:    cfg.minWait,
-		maxWait:    cfg.maxWait,
+		inner:         inner,
+		writeOnlyKeys: writeOnlyKeys,
+		maxRetries:    cfg.maxRetries,
+		minWait:       cfg.minWait,
+		maxWait:       cfg.maxWait,
 	}, nil
 }
 
 // Inner returns the underlying generated client for direct API access.
 func (c *GarageClient) Inner() *ClientWithResponses {
 	return c.inner
+}
+
+// WriteOnlyKeys returns the client with a verified transport and redirect protection.
+func (c *GarageClient) WriteOnlyKeys() *ClientWithResponses {
+	return c.writeOnlyKeys
 }
 
 // ErrorKind classifies API errors for resource-level decision making.
