@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: complete
 branch: feat/garage-bucket-cors
-status_description: "Implementation claimed with local Make verification."
+status_description: "Local Make verification and independent implementation review passed."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/8
 goal: "Manage Garage bucket CORS rules in Terraform without changing externally managed rules when the configuration omits them."
 covers:
