@@ -19,6 +19,10 @@ test-migration:
 test-upgrade: build
 	python3 -B testdata/check_release_upgrade.py ./terraform-provider-garage
 
+# Run the upstream cluster layout contract against three native Garage nodes.
+test-layout:
+	python3 -B testdata/check_layout_wire.py
+
 testfilter:
 	TF_ACC=1 go test ./... -v -count=1 -run=$(FILTER)
 
@@ -35,4 +39,4 @@ docs:
 docs-validate:
 	tfplugindocs validate --provider-name garage
 
-.PHONY: build generate test testacc test-migration test-upgrade testfilter lint fmt docs docs-validate
+.PHONY: build generate test testacc test-migration test-upgrade test-layout testfilter lint fmt docs docs-validate

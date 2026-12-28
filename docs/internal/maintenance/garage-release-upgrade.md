@@ -21,3 +21,13 @@ and quota drift check for [#13](https://github.com/vhco-pro/terraform-provider-g
 The multi-node and new bucket policy checks are tracked in the same issue
 and depend on the layout and policy features. Use `make test-migration` to
 rehearse a switch from jkossis/garage and import into a separate state.
+
+## Three-node layout baseline
+
+Run `GARAGE_BIN=/path/to/garage make test-layout` with Garage 2.6.0 and
+Python 3 and boto3. The check starts three native loopback Garage processes with
+replication factor three. It verifies an undersized stage is rejected
+during preview, then stages all storage roles together and confirms
+that all three nodes see a single increment of the active layout version.
+This is the upstream fixture for #4. Add aggregate Terraform lifecycle,
+drift and recovery checks when that resource is implemented.

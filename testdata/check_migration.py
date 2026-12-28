@@ -54,14 +54,16 @@ def wait_for_garage(server, endpoint, token):
     raise RuntimeError("Garage did not become healthy within 30 seconds")
 
 
-def fixture_config(work, admin, rpc, s3, token):
+def fixture_config(work, admin, rpc, s3, token, *, replication_factor=1, rpc_secret=None):
+    if rpc_secret is None:
+        rpc_secret = secrets.token_hex(32)
     return f"""metadata_dir = "{work}/meta"
 data_dir = "{work}/data"
 db_engine = "sqlite"
-replication_factor = 1
+replication_factor = {replication_factor}
 rpc_bind_addr = "127.0.0.1:{rpc}"
 rpc_public_addr = "127.0.0.1:{rpc}"
-rpc_secret = "{secrets.token_hex(32)}"
+rpc_secret = "{rpc_secret}"
 
 [s3_api]
 api_bind_addr = "127.0.0.1:{s3}"
