@@ -16,6 +16,16 @@ Terraform and OpenTofu each reported three zero-change plans with the original c
 
 ## Reviews
 
+### R-1
+
+Target: d20b858688998d5f72b518541055fdbf995e0e73
+Model: unknown
+Isolation: procedural
+
+```text
+NO FINDINGS
+```
+
 ## State
 
-Review pending.
+Locally complete. The reviewer reran both CLIs and verified that an intentional quota change failed the rehearsal and removed its temporary fixture.
