@@ -1,6 +1,6 @@
 ---
-status: in-progress
-status_description: "Implementing the accepted resource with local verification."
+status: complete
+status_description: "Local Make checks and independent review passed."
 branch: feat/garage-write-only-key
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/16
 goal: "Provision a predefined Garage access key from Vault ephemeral values without storing its secret in Terraform or OpenTofu artifacts."
@@ -25,7 +25,7 @@ The existing key resource and its state would continue to work as they do today.
 
 The credential-bearing request would use verified HTTPS for remote Garage endpoints and would reject redirects. Literal loopback HTTP would remain available for the disposable test cluster. The resource would adopt Garage's effective name when no name is supplied.
 
-This proposal requires Terraform 1.11 or later or OpenTofu 1.11 or later for the write-only resource. The verification will run against disposable Garage with both CLIs through a local Make target. We already reproduced the validation failure on the existing resource. The proposed resource and its state guarantees still need implementation and proof.
+The resource requires Terraform 1.11 or OpenTofu 1.11 or later. The local Make rehearsal passed on both the 1.11 release lines and the current test versions against disposable Vault and Garage. Independent review verified all four criteria. The local Go advisory scan reported the same reachable advisory IDs at the base and candidate revisions.
 
 ### Background
 
