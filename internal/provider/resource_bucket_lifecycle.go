@@ -43,7 +43,7 @@ type bucketLifecycleAbort struct {
 	Days types.Int64 `tfsdk:"days_after_initiation"`
 }
 
-var bucketLifecycleRuleType = bucketLifecycleSchema().NestedObject.Type().(types.ObjectType)
+var bucketLifecycleRuleType = bucketLifecycleSchema().NestedObject.Type()
 
 func bucketLifecycleSchema() schema.ListNestedAttribute {
 	return schema.ListNestedAttribute{
@@ -122,7 +122,11 @@ func bucketLifecycleRuleRequest(ctx context.Context, value attr.Value, index int
 	var diags diag.Diagnostics
 	var wire garage.LifecycleRule
 	rulePath := path.Root("lifecycle_rules").AtListIndex(index)
-	object := value.(types.Object)
+	object, ok := value.(types.Object)
+	if !ok {
+		diags.AddAttributeError(rulePath, "Invalid lifecycle rule", "Each garage_bucket lifecycle rule must be an object.")
+		return wire, diags
+	}
 	tfValue, err := object.ToTerraformValue(ctx)
 	if err != nil || object.IsNull() || !tfValue.IsFullyKnown() {
 		diags.AddAttributeError(rulePath, "Invalid lifecycle rule", "Each garage_bucket lifecycle rule must be a known object.")
@@ -251,7 +255,7 @@ func bucketLifecycleRuleFromAPI(wire garage.LifecycleRule, prior bucketLifecycle
 	var rule bucketLifecycleRule
 	status, ok := wire.Status.(string)
 	if !ok || (status != "Enabled" && status != "Disabled") {
-		return rule, fmt.Errorf("Garage returned an unknown lifecycle rule status")
+		return rule, fmt.Errorf("unknown rule status in the Garage lifecycle response")
 	}
 	rule.Enabled = types.BoolValue(status == "Enabled")
 
@@ -263,7 +267,7 @@ func bucketLifecycleRuleFromAPI(wire garage.LifecycleRule, prior bucketLifecycle
 	filter := wire.Filter
 	if filter != nil && filter.And != nil {
 		if filter.And.And != nil || filter.Prefix != nil || filter.ObjectSizeGreaterThan != nil || filter.ObjectSizeLessThan != nil {
-			return rule, fmt.Errorf("Garage returned an invalid lifecycle filter conjunction")
+			return rule, fmt.Errorf("invalid filter conjunction in the Garage lifecycle response")
 		}
 		filter = filter.And
 	}

@@ -194,7 +194,7 @@ cleared or changed.
 
 - [x] T1 `internal/provider/resource_bucket.go`, `internal/provider/resource_bucket_lifecycle.go`, `internal/provider/resource_bucket_lifecycle_test.go`, `internal/provider/resource_bucket_cors_test.go` - Run `make testfilter FILTER=TestBucketLifecycle` before and after implementing lifecycle validation, state, capability checks and bucket writes. Run the existing CORS tests too (AC-01, AC-02, AC-03).
   - Evidence: `make testfilter FILTER=TestBucketLifecycle` failed before implementation because the ordered lifecycle attribute was absent. `make testfilter FILTER=TestBucket` then passed the lifecycle and CORS cases, including no writes on validation or capability failures and verified recovery after a lost response.
-- [ ] T2 `Makefile`, `testdata/check_bucket_lifecycle.py`, `docs/resources/bucket.md`, `examples/resources/garage_bucket/resource.tf` - Run `make test-lifecycle` on native Garage with both CLIs and exercise expiry and preservation after the worker finishes. Run `make testacc` and `make docs-validate` locally (AC-01, AC-02, AC-03, AC-04).
+- [ ] T2 `Makefile`, `testdata/check_bucket_lifecycle.py`, `testdata/check_bucket_cors.py`, `internal/provider/resource_bucket.go`, `internal/provider/resource_bucket_lifecycle.go`, `internal/provider/resource_bucket_lifecycle_test.go`, `docs/resources/bucket.md`, `examples/resources/garage_bucket/resource.tf` - Run `make test-lifecycle` on native Garage with both CLIs and exercise expiry and preservation after the worker finishes. Run `make testacc` and `make docs-validate` locally (AC-01, AC-02, AC-03, AC-04).
 
 ## Open Questions
 

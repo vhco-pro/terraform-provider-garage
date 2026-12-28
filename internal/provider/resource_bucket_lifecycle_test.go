@@ -23,23 +23,30 @@ func lifecycleTestPolicy(t *testing.T, model tfsdk.State, actions string) tfsdk.
 		t.Fatal("garage_bucket needs an optional ordered lifecycle_rules attribute")
 	}
 	state := corsTestState(t, model, false)
-	element := field.NestedObject.Type().(types.ObjectType)
+	element, ok := field.NestedObject.Type().(types.ObjectType)
+	if !ok {
+		t.Fatal("lifecycle rules must be objects")
+	}
 	var rules []attr.Value
 	if actions != "" {
-		filter := element.AttrTypes["filter"].(types.ObjectType)
-		expiration := element.AttrTypes["expiration"].(types.ObjectType)
-		abort := element.AttrTypes["abort_incomplete_multipart_upload"].(types.ObjectType)
+		nestedAttributes := func(name string) map[string]attr.Type {
+			nested, ok := element.AttrTypes[name].(types.ObjectType)
+			if !ok {
+				t.Fatalf("lifecycle %s must be an object", name)
+			}
+			return nested.AttrTypes
+		}
 		days := types.Int64Value(7)
 		if actions == "invalid" {
 			days = types.Int64Value(0)
 		}
 		rules = append(rules, types.ObjectValueMust(element.AttrTypes, map[string]attr.Value{
 			"id": types.StringNull(), "enabled": types.BoolValue(true),
-			"filter": types.ObjectNull(filter.AttrTypes),
-			"expiration": types.ObjectValueMust(expiration.AttrTypes, map[string]attr.Value{
+			"filter": types.ObjectNull(nestedAttributes("filter")),
+			"expiration": types.ObjectValueMust(nestedAttributes("expiration"), map[string]attr.Value{
 				"days": days, "date": types.StringNull(),
 			}),
-			"abort_incomplete_multipart_upload": types.ObjectNull(abort.AttrTypes),
+			"abort_incomplete_multipart_upload": types.ObjectNull(nestedAttributes("abort_incomplete_multipart_upload")),
 		}))
 	}
 	if diags := state.SetAttribute(t.Context(), path.Root("lifecycle_rules"), types.ListValueMust(element, rules)); diags.HasError() {

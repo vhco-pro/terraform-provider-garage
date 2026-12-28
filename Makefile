@@ -23,6 +23,10 @@ test-write-only-key: build
 test-cors: build
 	python3 -B testdata/check_bucket_cors.py
 
+# Run the native Garage worker and both CLIs against disposable clusters.
+test-lifecycle: build
+	python3 -B testdata/check_bucket_lifecycle.py
+
 testfilter:
 	TF_ACC=1 go test ./... -v -count=1 -run=$(FILTER)
 
@@ -39,4 +43,4 @@ docs:
 docs-validate:
 	tfplugindocs validate --provider-name garage
 
-.PHONY: build generate test testacc test-migration test-write-only-key test-cors testfilter lint fmt docs docs-validate
+.PHONY: build generate test testacc test-migration test-write-only-key test-cors test-lifecycle testfilter lint fmt docs docs-validate

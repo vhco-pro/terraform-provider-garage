@@ -81,6 +81,7 @@ def admin_with_dropped_response(upstream):
         def forward(self):
             length = int(self.headers.get("Content-Length", 0))
             data = self.rfile.read(length) if length else None
+            self.server.requests.append((self.path.split("?", 1)[0].split("/")[-1], data))
             headers = {name: self.headers[name] for name in ("Authorization", "Content-Type") if name in self.headers}
             request = Request(upstream + self.path, data=data, headers=headers, method=self.command)
             try:
@@ -108,6 +109,7 @@ def admin_with_dropped_response(upstream):
 
     with ThreadingHTTPServer(("127.0.0.1", 0), ResponseFixture) as server:
         server.drop_next = False
+        server.requests = []
         server.dropped = 0
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -150,12 +152,21 @@ def fixture_cli(executable, name, directory, binary, env):
     settings = cli_config(directory, binary, registry)
     cli_env = {**env, "TF_CLI_CONFIG_FILE": settings, "TOFU_CLI_CONFIG_FILE": settings}
 
-    def run(label, *args, expected=0, diagnostic=None):
-        proc = subprocess.run(
-            [executable, *args], cwd=directory, env=cli_env,
-            capture_output=True, timeout=180, check=False,
-        )
-        require(proc.returncode == expected, f"{name}: {label} returned {proc.returncode}, expected {expected}")
+    def run(label, *args, expected=0, diagnostic=None, env_overrides=None):
+        try:
+            proc = subprocess.run(
+                [executable, *args, "-no-color"], cwd=directory, env={**cli_env, **(env_overrides or {})},
+                capture_output=True, timeout=180, check=False,
+            )
+        except subprocess.TimeoutExpired as err:
+            raise RuntimeError(f"{name}: {label} timed out") from err
+        if proc.returncode != expected:
+            # Print the CLI diagnostic headline, without the configuration or its values.
+            diagnostic_title = next(
+                (line for line in proc.stderr.decode(errors="replace").splitlines() if line.startswith("Error: ")),
+                "No error title from the CLI",
+            )
+            raise RuntimeError(f"{name}: {label} returned {proc.returncode}, expected {expected}. {diagnostic_title}")
         if diagnostic:
             require(diagnostic in proc.stderr, f"{name}: {label} did not report the expected reason")
 

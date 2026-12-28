@@ -81,6 +81,7 @@ func (r *BucketResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 	resp.Schema = schema.Schema{
 		Description: "Manages a Garage S3 bucket.\n\n" +
 			"Garage evaluates browser CORS preflights against the global bucket alias. Garage 2.6.0 does not apply the global policy when the request uses a key-local alias.\n\n" +
+			"Garage scans lifecycle rules daily using UTC by default or the host time zone when configured. Retention can affect existing matching objects. Start with a dedicated prefix and a day-based retention period. Clearing, disabling or replacing a rule changes the stored policy. An active scan can still use the previous policy, and queued expirations or aborts can still take effect. Expired objects and aborted uploads cannot be recovered by restoring the policy.\n\n" +
 			"If a CORS or lifecycle update cannot be confirmed after creating a bucket, use the bucket ID in the diagnostic to inspect its live settings. If Terraform did not keep that ID in state, import the existing bucket before applying again. If Terraform kept the ID but proposes a replacement, verify that the bucket is healthy before removing its tainted status. Re-run the plan and inspect the proposed changes.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
