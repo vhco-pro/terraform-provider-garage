@@ -52,6 +52,82 @@ func TestDoWithRetry_SucceedsAfterTransientFailures(t *testing.T) {
 	}
 }
 
+func TestWriteOnlyKeyClientRejectsRemoteHTTP(t *testing.T) {
+	t.Parallel()
+
+	client, err := NewGarageClient("http://garage.invalid:3903", "fixture-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.WriteOnlyKeys().ImportKeyWithResponse(t.Context(), ImportKeyRequest{})
+	if err == nil || err.Error() != "the write-only key resource requires HTTPS or a literal loopback HTTP address" {
+		t.Fatalf("unexpected error for remote plaintext: %v", err)
+	}
+}
+
+func TestWriteOnlyKeyClientRejectsRedirects(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+
+			var received atomic.Int32
+			destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				received.Add(1)
+				w.WriteHeader(http.StatusNoContent)
+			}))
+			t.Cleanup(destination.Close)
+			source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				http.Redirect(w, r, destination.URL, status)
+			}))
+			t.Cleanup(source.Close)
+
+			client, err := NewGarageClient(source.URL, "fixture-token")
+			if err != nil {
+				t.Fatal(err)
+			}
+			response, err := client.WriteOnlyKeys().ImportKeyWithResponse(t.Context(), ImportKeyRequest{
+				AccessKeyId:     "GK000000000000000000000000",
+				SecretAccessKey: "synthetic-redirect-test-value",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.StatusCode() != status || received.Load() != 0 {
+				t.Fatalf("import status %d, redirected requests %d", response.StatusCode(), received.Load())
+			}
+			if _, err := client.Inner().ImportKeyWithResponse(t.Context(), ImportKeyRequest{}); err != nil {
+				t.Fatal(err)
+			}
+			if received.Load() != 1 {
+				t.Fatal("legacy transport redirect behavior changed")
+			}
+		})
+	}
+}
+
+func TestWriteOnlyKeyClientVerifiesTLS(t *testing.T) {
+	t.Parallel()
+
+	var received atomic.Int32
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		received.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	client, err := NewGarageClient(server.URL, "fixture-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = client.WriteOnlyKeys().ImportKeyWithResponse(t.Context(), ImportKeyRequest{}); err == nil {
+		t.Fatal("accepted an untrusted server certificate")
+	}
+	if received.Load() != 0 {
+		t.Fatal("sent a request to an untrusted server")
+	}
+}
+
 func TestDoWithRetry_NoRetryOnDeterministicErrors(t *testing.T) {
 	t.Parallel()
 
