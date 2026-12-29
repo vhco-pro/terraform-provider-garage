@@ -1,6 +1,7 @@
 ---
-status: planned
-status_description: "Owner accepted the aggregate layout contract at b7355a2."
+status: in-progress
+branch: feat/garage-atomic-cluster-layout
+status_description: "Implementing and testing the aggregate layout resource on its feature branch."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/4
 goal: "Manage several Garage node roles in one layout version, including bootstrapping a replication-factor-three cluster."
 covers:
@@ -148,7 +149,8 @@ for draining roles before removing the former node or its storage.
 
 ## Tasks
 
-None yet.
+- [ ] T1 `internal/provider/provider.go`, `internal/provider/resource_cluster_layout.go`, `internal/provider/resource_cluster_layout_test.go`, `internal/garage/client.go` - Exercise the aggregate resource schema, staged-write guards, state, and recovery with `make testfilter FILTER=TestClusterLayout` (AC-02, AC-03).
+- [ ] T2 `Makefile`, `testdata/check_cluster_layout.py`, `docs/resources/cluster_layout.md`, `examples/resources/garage_cluster_layout/resource.tf` - Rehearse on three native Garage nodes with both CLIs and run the local Make suite (AC-01, AC-02, AC-03, AC-04).
 
 ## Open Questions
 
