@@ -4,8 +4,8 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* The example header is h-14 and sticks to the top. */
-:root { --docs-header-height: 3.5rem; }
+/* The company header is 64px tall. */
+:root { --docs-header-height: 4rem; }
 
 :root {
   --background: #fff; --foreground: #0f172a; --muted: #f1f5f9; --muted-foreground: #475569; --primary: #2563eb;
