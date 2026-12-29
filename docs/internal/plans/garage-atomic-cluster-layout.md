@@ -133,10 +133,14 @@ for draining roles before removing the former node or its storage.
 
 ## Acceptance Criteria
 
-- [ ] AC-01: Terraform and OpenTofu bootstrap three native Garage nodes with replication factor three using one aggregate resource. All peers see a single version advance after one stage request and one apply request. A repeat plan is empty and an S3 write and read succeed.
-- [ ] AC-02: Creates, updates, imports and refreshes preserve unlisted roles and layout parameters. Gateway drift and a restored removal target produce corrective plans. Explicit removals and assignments can share one batch, including removal of an offline role with a connected replacement. Removing a map entry or destroying the aggregate leaves existing roles in Garage.
-- [ ] AC-03: Invalid inputs, an unavailable new storage or promotion target, a pre-existing stage and an unsupported Garage version fail before staging. A failed stage, invalid preview, external stage, redirect or version conflict never triggers a retry or automatic revert. A lost apply response succeeds only when committed version, roles and parameters match.
-- [ ] AC-04: Registry documentation contains an RF3 example, single-writer instructions, per-node adoption, pending-stage recovery and safe draining instructions. The build, Go tests, lint, existing local acceptance and native aggregate rehearsal run through Make.
+- [x] AC-01: Terraform and OpenTofu bootstrap three native Garage nodes with replication factor three using one aggregate resource. All peers see a single version advance after one stage request and one apply request. A repeat plan is empty and an S3 write and read succeed.
+      Evidence: R-2 met. Both CLIs used one stage and one apply on native Garage 2.6.0. All four peers saw the version, repeated plans were empty and S3 returned the written data.
+- [x] AC-02: Creates, updates, imports and refreshes preserve unlisted roles and layout parameters. Gateway drift and a restored removal target produce corrective plans. Explicit removals and assignments can share one batch, including removal of an offline role with a connected replacement. Removing a map entry or destroying the aggregate leaves existing roles in Garage.
+      Evidence: R-2 met. Native and supplemental probes confirmed import, gateway and removal drift, offline replacement, unlisted roles and parameters, and relinquishment.
+- [x] AC-03: Invalid inputs, an unavailable new storage or promotion target, a pre-existing stage and an unsupported Garage version fail before staging. A failed stage, invalid preview, external stage, redirect or version conflict never triggers a retry or automatic revert. A lost apply response succeeds only when committed version, roles and parameters match.
+      Evidence: R-2 met. Focused loopback cases and native invalid preview checks confirmed rejection and single-write recovery.
+- [x] AC-04: Registry documentation contains an RF3 example, single-writer instructions, per-node adoption, pending-stage recovery and safe draining instructions. The build, Go tests, lint, existing local acceptance and native aggregate rehearsal run through Make.
+      Evidence: R-2 met. Local Make checks and both Registry example format and validation checks passed. The acceptance suite passed 35 tests with one existing skip.
 
 ## Test Plan
 
@@ -150,12 +154,16 @@ for draining roles before removing the former node or its storage.
 ## Tasks
 
 - [x] T1 `internal/provider/provider.go`, `internal/provider/resource_cluster_layout.go`, `internal/provider/resource_cluster_layout_test.go`, `internal/garage/client.go` - Exercise the aggregate resource schema, staged-write guards, state, and recovery with `make testfilter FILTER=TestClusterLayout` (AC-02, AC-03).
-- [ ] T2 `Makefile`, `testdata/check_cluster_layout.py`, `docs/resources/cluster_layout.md`, `examples/resources/garage_cluster_layout/resource.tf` - Rehearse on three native Garage nodes with both CLIs and run the local Make suite (AC-01, AC-02, AC-03, AC-04).
+- [x] T2 `Makefile`, `testdata/check_cluster_layout.py`, `docs/resources/cluster_layout.md`, `examples/resources/garage_cluster_layout/resource.tf` - Rehearse on three native Garage nodes with both CLIs and run the local Make suite (AC-01, AC-02, AC-03, AC-04).
 
 ## Verification
 
-- T1 `make testfilter FILTER=TestClusterLayout` passed 18 cases. The preceding run
+- T1 `make testfilter FILTER=TestClusterLayout` passed 19 cases. The first run
   failed because the provider catalogue did not expose the resource.
+- T2 `make test-layout` passed against native Garage 2.6.0 with Terraform and OpenTofu.
+  `make test`, `make lint` and `make docs-validate` passed. The native run built the provider
+  with `make build` and validated the Registry example in both CLIs.
+  `make testacc` passed 35 tests with the existing static-token skip.
 
 ## Open Questions
 
@@ -167,6 +175,7 @@ None.
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 | R-1 | spec | `df30dca4214473f86cd4e394604aad4b9b6b1eed` | unknown | procedural | 6 should-fix |
 | 2026-12-29 | R-1 | spec | `b7355a27b4e29ec78629c3874a3f006ff6382a93` | n/a | n/a | accepted by owner |
+| 2026-12-29 | R-2 | implementation | `b9695783c0cfe5acd23b52701f93ee08fc23fae0` | unknown | procedural | 4 met |
 
 - R-1 F-01 applied. Check that newly assigned storage nodes and gateway promotions are connected.
 - R-1 F-02 applied. Use a redirect-free aggregate client and assert no redirected write occurs.
@@ -224,3 +233,21 @@ PROPOSAL: Document that applying a removal starts the layout transition and that
 - [Issue #4](https://github.com/vhco-pro/terraform-provider-garage/issues/4) describes RF3 bootstrap and the existing per-node behavior.
 - [Garage layout documentation](https://garagehq.deuxfleurs.fr/documentation/operations/layout/) describes asynchronous staging, one Admin node and the version constraints on applying layouts.
 - [Garage Admin API](https://garagehq.deuxfleurs.fr/api/garage-admin-v2.html) defines role batches, previews and activation.
+
+### R-2
+
+CRITERION: AC-01 Terraform and OpenTofu bootstrap three native Garage nodes with replication factor three using one aggregate resource. All peers see a single version advance after one stage request and one apply request. A repeat plan is empty and an S3 write and read succeed.
+VERDICT: met
+EVIDENCE: `make test-layout` at `b9695783c0cfe5acd23b52701f93ee08fc23fae0` passed with Terraform and OpenTofu on separate native Garage 2.6.0 clusters. In each cluster, one stage and one apply assigned three storage roles. All four peers observed the new version, the repeat plan was empty, and S3 returned the bytes written.
+
+CRITERION: AC-02 Creates, updates, imports and refreshes preserve unlisted roles and layout parameters. Gateway drift and a restored removal target produce corrective plans. Explicit removals and assignments can share one batch, including removal of an offline role with a connected replacement. Removing a map entry or destroying the aggregate leaves existing roles in Garage.
+VERDICT: met
+EVIDENCE: The committed `make test-layout` passed with both CLIs and verified import without writes, corrective plans for a missing gateway and a reappearing removal target, one-batch offline role replacement, and relinquishment without changing Garage. A supplemental native Terraform probe against the same implementation compared full role values and layout parameters, including an independently assigned gateway. The unlisted gateway survived assignment, replacement, explicit removal and relinquishment. The probe compared actual API readbacks after correcting its initial assumption about the gateway’s nullable capacity field.
+
+CRITERION: AC-03 Invalid inputs, an unavailable new storage or promotion target, a pre-existing stage and an unsupported Garage version fail before staging. A failed stage, invalid preview, external stage, redirect or version conflict never triggers a retry or automatic revert. A lost apply response succeeds only when committed version, roles and parameters match.
+VERDICT: met
+EVIDENCE: The committed Go cases passed and checked write counts for invalid input, unknown storage, offline promotion, Garage 2.0, existing role and parameter stages, stage failure, invalid preview, a changed stage, redirects 307 and 308, and version conflict. Both native runs rejected a one-role RF3 preview without applying the layout. Supplemental loopback cases dropped the apply response and varied version, roles and parameters independently. Each mismatch produced an error and retained the prior Terraform state, while matching readback succeeded.
+
+CRITERION: AC-04 Registry documentation contains an RF3 example, single-writer instructions, per-node adoption, pending-stage recovery and safe draining instructions. The build, Go tests, lint, existing local acceptance and native aggregate rehearsal run through Make.
+VERDICT: met
+EVIDENCE: At `b9695783c0cfe5acd23b52701f93ee08fc23fae0`, `make test-layout` ran `make build` and passed for both CLIs, including validation of the Registry example. `make test`, `make lint` and `make docs-validate` passed. Registry validation needed `GOFLAGS=-buildvcs=false` in the disposable Git archive. `make testacc` passed 35 acceptance tests with the existing static-token skip. Terraform and OpenTofu format checks passed. The Registry document includes the RF3 example, the single-writer rule, adoption through state removal and import, pending-stage recovery, and a check for completed draining before decommissioning.
