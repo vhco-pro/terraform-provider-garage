@@ -1,6 +1,6 @@
 services:
   garage:
-    image: dxflrs/garage:v2.0.0
+    image: dxflrs/garage:v2.6.0
     ports:
       - "3903:3903"
       - "3900:3900"
