@@ -149,8 +149,13 @@ for draining roles before removing the former node or its storage.
 
 ## Tasks
 
-- [ ] T1 `internal/provider/provider.go`, `internal/provider/resource_cluster_layout.go`, `internal/provider/resource_cluster_layout_test.go`, `internal/garage/client.go` - Exercise the aggregate resource schema, staged-write guards, state, and recovery with `make testfilter FILTER=TestClusterLayout` (AC-02, AC-03).
+- [x] T1 `internal/provider/provider.go`, `internal/provider/resource_cluster_layout.go`, `internal/provider/resource_cluster_layout_test.go`, `internal/garage/client.go` - Exercise the aggregate resource schema, staged-write guards, state, and recovery with `make testfilter FILTER=TestClusterLayout` (AC-02, AC-03).
 - [ ] T2 `Makefile`, `testdata/check_cluster_layout.py`, `docs/resources/cluster_layout.md`, `examples/resources/garage_cluster_layout/resource.tf` - Rehearse on three native Garage nodes with both CLIs and run the local Make suite (AC-01, AC-02, AC-03, AC-04).
+
+## Verification
+
+- T1 `make testfilter FILTER=TestClusterLayout` passed 18 cases. The preceding run
+  failed because the provider catalogue did not expose the resource.
 
 ## Open Questions
 

@@ -169,6 +169,7 @@ func (p *GarageProvider) Resources(_ context.Context) []func() resource.Resource
 		NewWriteOnlyKeyResource,
 		NewBucketPermissionResource,
 		NewLayoutNodeResource,
+		NewClusterLayoutResource,
 		NewAdminTokenResource,
 	}
 }
