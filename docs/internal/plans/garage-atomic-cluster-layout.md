@@ -1,6 +1,6 @@
 ---
-status: draft
-status_description: "Advisory findings incorporated. Awaiting owner acceptance."
+status: planned
+status_description: "Owner accepted the aggregate layout contract at b7355a2."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/4
 goal: "Manage several Garage node roles in one layout version, including bootstrapping a replication-factor-three cluster."
 covers:
@@ -159,6 +159,7 @@ None.
 | Date | Review | Kind | Commit | Model | Isolation | Outcome |
 | --- | --- | --- | --- | --- | --- | --- |
 | 2026-12-28 | R-1 | spec | `df30dca4214473f86cd4e394604aad4b9b6b1eed` | unknown | procedural | 6 should-fix |
+| 2026-12-29 | R-1 | spec | `b7355a27b4e29ec78629c3874a3f006ff6382a93` | n/a | n/a | accepted by owner |
 
 - R-1 F-01 applied. Check that newly assigned storage nodes and gateway promotions are connected.
 - R-1 F-02 applied. Use a redirect-free aggregate client and assert no redirected write occurs.
