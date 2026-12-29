@@ -76,7 +76,7 @@ try {{
 
 
 @contextmanager
-def admin_with_dropped_response(upstream):
+def admin_with_dropped_response(upstream, *, timeout=5):
     class ResponseFixture(BaseHTTPRequestHandler):
         def forward(self):
             length = int(self.headers.get("Content-Length", 0))
@@ -85,7 +85,7 @@ def admin_with_dropped_response(upstream):
             headers = {name: self.headers[name] for name in ("Authorization", "Content-Type") if name in self.headers}
             request = Request(upstream + self.path, data=data, headers=headers, method=self.command)
             try:
-                result = build_opener(ProxyHandler({})).open(request, timeout=5)
+                result = build_opener(ProxyHandler({})).open(request, timeout=timeout)
             except HTTPError as error:
                 result = error
             with result:
@@ -174,11 +174,11 @@ def fixture_cli(executable, name, directory, binary, env):
     return run
 
 
-def admin_api(env, operation, value=None, query=""):
+def admin_api(env, operation, value=None, query="", *, timeout=4):
     return http_json(
         f'{env["GARAGE_ENDPOINT"]}/v2/{operation}{query}',
         headers={"Authorization": "Bearer " + env["GARAGE_TOKEN"]},
-        value=value,
+        value=value, timeout=timeout,
     )
 
 

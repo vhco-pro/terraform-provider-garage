@@ -16,6 +16,7 @@ import (
 type GarageClient struct {
 	inner         *ClientWithResponses
 	writeOnlyKeys *ClientWithResponses
+	clusterLayout *ClientWithResponses
 	maxRetries    int
 	minWait       time.Duration
 	maxWait       time.Duration
@@ -82,7 +83,7 @@ func NewGarageClient(endpoint string, token string, opts ...GarageClientOption) 
 		return nil, fmt.Errorf("creating garage API client: %w", err)
 	}
 
-	keyHTTPClient := &http.Client{
+	noRedirectClient := &http.Client{
 		Timeout: cfg.timeout,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -98,16 +99,25 @@ func NewGarageClient(endpoint string, token string, opts ...GarageClientOption) 
 		return authEditor(ctx, req)
 	}
 	writeOnlyKeys, err := NewClientWithResponses(endpoint,
-		WithHTTPClient(keyHTTPClient),
+		WithHTTPClient(noRedirectClient),
 		WithRequestEditorFn(keyEditor),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("creating Garage write-only key client: %w", err)
 	}
 
+	clusterLayout, err := NewClientWithResponses(endpoint,
+		WithHTTPClient(noRedirectClient),
+		WithRequestEditorFn(authEditor),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("creating Garage cluster layout client: %w", err)
+	}
+
 	return &GarageClient{
 		inner:         inner,
 		writeOnlyKeys: writeOnlyKeys,
+		clusterLayout: clusterLayout,
 		maxRetries:    cfg.maxRetries,
 		minWait:       cfg.minWait,
 		maxWait:       cfg.maxWait,
@@ -122,6 +132,11 @@ func (c *GarageClient) Inner() *ClientWithResponses {
 // WriteOnlyKeys returns the client with a verified transport and redirect protection.
 func (c *GarageClient) WriteOnlyKeys() *ClientWithResponses {
 	return c.writeOnlyKeys
+}
+
+// ClusterLayout returns the client that does not follow redirects for layout operations.
+func (c *GarageClient) ClusterLayout() *ClientWithResponses {
+	return c.clusterLayout
 }
 
 // ErrorKind classifies API errors for resource-level decision making.

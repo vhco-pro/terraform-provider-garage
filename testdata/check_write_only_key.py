@@ -33,13 +33,13 @@ def ports():
         return [sock.getsockname()[1] for sock in sockets]
 
 
-def http_json(url, *, headers=None, value=None, method=None, status=200):
+def http_json(url, *, headers=None, value=None, method=None, status=200, timeout=4):
     body = json.dumps(value).encode() if value is not None else None
     request = Request(url, data=body, headers=headers or {}, method=method)
     if body is not None:
         request.add_header("Content-Type", "application/json")
     try:
-        response = build_opener(ProxyHandler({})).open(request, timeout=4)
+        response = build_opener(ProxyHandler({})).open(request, timeout=timeout)
     except HTTPError as err:
         response = err
     with response:
