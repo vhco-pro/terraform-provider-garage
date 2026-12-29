@@ -76,6 +76,7 @@ func TestClusterLayoutBatchesSafeWrites(t *testing.T) {
 		{name: "changed stage", wantCalls: []string{"stage"}, wantError: "staged"},
 		{name: "invalid preview", wantCalls: []string{"stage"}, wantError: "preview"},
 		{name: "already staged", wantError: "staged"},
+		{name: "staged parameters", wantError: "staged"},
 		{name: "old Garage", wantError: "2.6.0"},
 		{name: "unavailable storage", capacity: types.Int64Value(1024), wantError: "connected"},
 		{name: "capacity too small", capacity: types.Int64Value(1023), wantError: "1024"},
@@ -105,6 +106,9 @@ func TestClusterLayoutBatchesSafeWrites(t *testing.T) {
 				if withStage {
 					ret["stagedRoleChanges"] = roles
 				}
+				if tc.name == "staged parameters" {
+					ret["stagedParameters"] = map[string]any{"zoneRedundancy": 2}
+				}
 				return ret
 			}
 			r, s := layoutTestResource(t, func(w http.ResponseWriter, req *http.Request) {
@@ -113,10 +117,13 @@ func TestClusterLayoutBatchesSafeWrites(t *testing.T) {
 				var response any
 				switch req.URL.Path {
 				case "/v2/GetClusterStatus":
-					response = map[string]any{"nodes": []map[string]any{
-						{"id": strings.Repeat("b", 64), "isUp": true, "garageVersion": status},
-						{"id": layoutTestNode, "isUp": tc.name == "minimum capacity", "garageVersion": status},
-					}}
+					nodes := []map[string]any{{"id": strings.Repeat("b", 64), "isUp": true, "garageVersion": status}}
+					if tc.name == "minimum capacity" || tc.name == "offline promotion" {
+						nodes = append(nodes, map[string]any{
+							"id": layoutTestNode, "isUp": tc.name == "minimum capacity", "garageVersion": status,
+						})
+					}
+					response = map[string]any{"nodes": nodes}
 				case "/v2/GetClusterLayout":
 					version := 9
 					if applied {

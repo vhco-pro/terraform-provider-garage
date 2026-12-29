@@ -314,7 +314,7 @@ func (r *clusterLayoutResource) applyLayout(ctx context.Context, before *garage.
 		return before.Version, nil
 	}
 	if before.StagedParameters != nil || len(before.StagedRoleChanges) != 0 {
-		return 0, errors.New("Garage already has staged layout changes. Inspect and resolve that stage before retrying")
+		return 0, errors.New("existing Garage layout changes are staged. Inspect and resolve that stage before retrying")
 	}
 	if err := r.checkLayoutTargets(ctx, newStorage); err != nil {
 		return 0, err
@@ -337,7 +337,7 @@ func (r *clusterLayoutResource) applyLayout(ctx context.Context, before *garage.
 	}
 	preview, err := r.client.PreviewClusterLayoutChangesWithResponse(ctx)
 	if err != nil || preview.JSON200 == nil {
-		return 0, errors.New("Garage could not preview the staged layout. Inspect Garage's pending stage before retrying")
+		return 0, errors.New("the staged layout preview could not be read from Garage. Inspect Garage's pending stage before retrying")
 	}
 	raw, err := preview.JSON200.MarshalJSON()
 	var result struct {
@@ -346,7 +346,7 @@ func (r *clusterLayoutResource) applyLayout(ctx context.Context, before *garage.
 	if err != nil || json.Unmarshal(raw, &result) != nil || result.Layout == nil ||
 		!maps.EqualFunc(activeLayoutRoles(result.Layout), expected, sameLayoutRole) ||
 		!reflect.DeepEqual(result.Layout.Parameters, before.Parameters) {
-		return 0, errors.New("Garage's layout preview did not match the requested layout. Inspect Garage's pending stage before retrying")
+		return 0, errors.New("the Garage layout preview did not match the request. Inspect Garage's pending stage before retrying")
 	}
 	if err := r.checkLayoutTargets(ctx, newStorage); err != nil {
 		return 0, fmt.Errorf("%w. Inspect Garage's pending stage before retrying", err)
@@ -357,6 +357,7 @@ func (r *clusterLayoutResource) applyLayout(ctx context.Context, before *garage.
 	}
 
 	version := before.Version + 1
+	// The active layout is authoritative even when the apply response is lost.
 	_, _ = r.client.ApplyClusterLayoutWithResponse(ctx, garage.ApplyClusterLayoutRequest{Version: version})
 	committed, err := r.readLayout(ctx)
 	if err == nil && committed.Version == version && reflect.DeepEqual(committed.Parameters, before.Parameters) &&
