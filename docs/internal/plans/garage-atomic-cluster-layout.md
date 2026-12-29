@@ -1,7 +1,7 @@
 ---
-status: in-progress
+status: complete
 branch: feat/garage-atomic-cluster-layout
-status_description: "Implementing and testing the aggregate layout resource on its feature branch."
+status_description: "Aggregate layout changes passed local Make checks and independent implementation review."
 issue: https://github.com/vhco-pro/terraform-provider-garage/issues/4
 goal: "Manage several Garage node roles in one layout version, including bootstrapping a replication-factor-three cluster."
 covers:
